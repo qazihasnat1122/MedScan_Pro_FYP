@@ -1,0 +1,21 @@
+00:00 +0: loading C:/Users/Nouman/Documents/fINAL dOCUMENTS/Sehut Scan App/MedScan_Pro_FYP/MedScanPro/MedScanPro/medscan_mobile/integration_test/app_e2e_test.dart
+Running Gradle task 'assembleDebug'...                            233.1s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...           6.3s
+00:00 +0: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-01: SplashScreen renders Design B gradient, authentic branding and loader
+00:04 +1: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-02: Fresh install navigates to Onboarding walkthrough
+00:08 +2: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-03: Returning unauthenticated user displays Auth login screen
+00:11 +3: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-04: Authenticated consumer displays MainShell and HomeScreen dashboard
+00:18 +4: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-05: Dashboard header verification: branding, SOS button, and safety badge
+00:25 +5: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-06: Light Mode theme rendering and contrast integrity
+00:31 +6: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-07: Dark Mode theme switching and dark surface palette verification
+00:38 +7: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-08: English language mode navigation labels verification
+00:45 +8: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-09: Urdu language mode switching and RTL directionality verification
+00:47 +9: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-10: Native Urdu navigation labels and section headers verification
+00:47 +10: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-11: MedBot AI Assistant launch, greeting, and input field verification
+00:53 +11: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-12: MedBot clinical query processing & structured formatted response
+00:53 +12: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-13: MedBot Urdu clinical guidance rendering with RTL orientation
+00:53 +13: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-14: Price check lookup interface and DRAP maximum retail price verification
+00:54 +14: MedScan Pro Mobile End-to-End Suite (MOB-E2E-01 to MOB-E2E-15) MOB-E2E-15: Nearby pharmacies screen with live GPS coordinates and Google Maps search launch
+00:55 +15: (tearDownAll)
+00:56 +15: All tests passed!

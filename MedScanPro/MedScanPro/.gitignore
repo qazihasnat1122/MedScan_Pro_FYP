@@ -10,8 +10,8 @@ ui-debug.log*
 .env
 .env.*
 *.env
-!.env.example
-!functions/.env.example
 .secret*
 functions/.env*
 functions/.secret*
+!.env.example
+!functions/.env.example

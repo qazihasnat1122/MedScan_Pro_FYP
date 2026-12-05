@@ -11,14 +11,14 @@
 .env
 .env.*
 *.env
-!.env.example
-!**/.env.example
 .secret*
 **/functions/.env
 **/functions/.env.*
 **/functions/.secret*
 **/medscan_mobile/.env
 **/medscan_mobile/.env.*
+!.env.example
+!**/.env.example
 
 # Firebase Admin SDK service account private keys
 *service-account*.json
@@ -68,6 +68,8 @@ next-env.d.ts
 
 # Playwright & test runner generated output
 **/playwright-report/
+!MedScanPro/MedScanPro/test-artifacts/playwright-report/
+!MedScanPro/MedScanPro/test-artifacts/playwright-report/**
 **/test-results/
 **/localization_audit.json
 
@@ -168,5 +170,10 @@ desktop.ini
 # LOGS & TEMP
 # -----------------------------------------------------------------------------
 *.log
+!MedScanPro/MedScanPro/test-artifacts/flutter_analyze_post_fix.log
+!MedScanPro/MedScanPro/test-artifacts/flutter_test_post_fix.log
+!MedScanPro/MedScanPro/test-artifacts/flutter_full_regression_combined.log
+!MedScanPro/MedScanPro/test-artifacts/flutter_mobile_e2e_results.log
+!MedScanPro/MedScanPro/test-artifacts/flutter_physical_device_integration_results.log
 npm-debug.log*
 yarn-error.log*
