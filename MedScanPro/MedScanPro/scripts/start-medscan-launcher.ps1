@@ -59,10 +59,11 @@ if ($authInUse -and $firestoreInUse) {
     if (-not $firebaseCmdObj) { $firebaseCmdObj = Get-Command "firebase" -ErrorAction SilentlyContinue }
     $firebaseExe = if ($firebaseCmdObj) { $firebaseCmdObj.Source } else { "firebase" }
     
-    $emulatorArgs = "emulators:start --only auth,firestore,storage --project demo-medscan-local --import `"$activeStateDir`" --export-on-exit `"$activeStateDir`""
+    $activeStateRel = "emulator-data\active_session_export"
+    $emulatorArgList = @("emulators:start", "--only", "auth,firestore,storage", "--project", "demo-medscan-local", "--import", $activeStateRel, "--export-on-exit", $activeStateRel)
     
     Set-Location $rootDir
-    $emulatorProc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c firebase $emulatorArgs" -WindowStyle Minimized -PassThru
+    $emulatorProc = Start-Process -FilePath $firebaseExe -ArgumentList $emulatorArgList -WorkingDirectory $rootDir -WindowStyle Minimized -PassThru
     
     Write-Host "Waiting for Firebase Emulators to become responsive..." -NoNewline
     $ready = $false
@@ -91,7 +92,7 @@ if ($nextInUse) {
 } else {
     Write-Host "[SERVICES] Starting Next.js Web Server on 0.0.0.0:3000 (accessible across LAN)..." -ForegroundColor Yellow
     Set-Location $webDir
-    Start-Process -FilePath "cmd.exe" -ArgumentList "/c npm run dev -- -H 0.0.0.0 -p 3000" -WindowStyle Minimized
+    Start-Process -FilePath "cmd.exe" -ArgumentList "/c npm run dev -- -H 0.0.0.0 -p 3000" -WorkingDirectory $webDir -WindowStyle Minimized
     
     Write-Host "Waiting for Next.js to initialize on port 3000..." -NoNewline
     $nextReady = $false

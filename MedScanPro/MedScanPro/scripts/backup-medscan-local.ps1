@@ -19,7 +19,7 @@ $firebaseCmdObj = Get-Command "firebase.cmd" -ErrorAction SilentlyContinue
 if (-not $firebaseCmdObj) { $firebaseCmdObj = Get-Command "firebase" -ErrorAction SilentlyContinue }
 $firebaseExe = if ($firebaseCmdObj) { $firebaseCmdObj.Source } else { "firebase" }
 
-& $firebaseExe emulators:export $backupDir --project demo-medscan-local --force
+& $firebaseExe emulators:export "emulator-data" --project demo-medscan-local --force
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "`n[SUCCESS] Local emulator backup successfully created in '$backupDir'!" -ForegroundColor Green

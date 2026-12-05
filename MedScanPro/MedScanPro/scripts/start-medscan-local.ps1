@@ -52,16 +52,17 @@ if ($authInUse -or $firestoreInUse) {
         Write-Host "[PERSISTENCE] Resuming from existing active session state ($activeStateDir)." -ForegroundColor Green
     }
 
-    $emulatorArgs = "emulators:start --only auth,firestore,storage --project demo-medscan-local --import `"$activeStateDir`" --export-on-exit `"$activeStateDir`""
+    $activeStateRel = "emulator-data\active_session_export"
+    $emulatorArgList = @("emulators:start", "--only", "auth,firestore,storage", "--project", "demo-medscan-local", "--import", $activeStateRel, "--export-on-exit", $activeStateRel)
     try {
         if ($firebaseExe -like "*.cmd") {
-            $emulatorProcess = Start-Process -FilePath $firebaseExe -ArgumentList $emulatorArgs -PassThru -NoNewWindow
+            $emulatorProcess = Start-Process -FilePath $firebaseExe -ArgumentList $emulatorArgList -WorkingDirectory $rootDir -PassThru -NoNewWindow
         } else {
-            $emulatorProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c firebase $emulatorArgs" -PassThru -NoNewWindow
+            $emulatorProcess = Start-Process -FilePath "cmd.exe" -ArgumentList (@("/c", "firebase") + $emulatorArgList) -WorkingDirectory $rootDir -PassThru -NoNewWindow
         }
     } catch {
         Write-Host "[INFO] Direct start failed ($($_)). Attempting fallback via cmd.exe wrapper..." -ForegroundColor Yellow
-        $emulatorProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c firebase $emulatorArgs" -PassThru -NoNewWindow
+        $emulatorProcess = Start-Process -FilePath "cmd.exe" -ArgumentList (@("/c", "firebase") + $emulatorArgList) -WorkingDirectory $rootDir -PassThru -NoNewWindow
     }
     
     # Wait for Firestore & Auth to become responsive with early failure detection

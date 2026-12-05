@@ -1,174 +1,150 @@
-# MedScan Pro — FYP
+# MedScan Pro — Final Year Project (FYP)
 
-**A Flutter/Firebase medicine verification and safety application.**
+**End-to-End Medicine Verification, Regulatory Oversight & Patient Safety Platform**
 
-MedScan Pro is a Final Year Project (FYP) that empowers patients to verify medicines using their smartphone camera. It performs on-device OCR packaging recognition, DRAP verified catalog matching, prescription management, medicine reminders, drug interaction checking, nearby pharmacy discovery, and AI health consultation.
+MedScan Pro is a multi-platform medicine verification and pharmacovigilance system combining a Flutter mobile application for patients/consumers, a Next.js 14 public website, a Pharmaceutical Company Portal, an Admin/DRAP Regulatory Oversight Portal, and Firebase Cloud Functions backed by strict Firestore and Storage security rules.
 
----
-
-## ⚡ Quickstart for Collaborators (Zero-Configuration)
-
-No personal API keys or configuration files are required to build and run the app. All essential services work out-of-the-box or fall back gracefully to local offline engines:
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/qazihasnat1122/MedScan_Pro_FYP.git
-   cd MedScan_Pro_FYP
-   ```
-
-2. **Navigate to the Flutter mobile application:**
-   ```bash
-   cd MedScanPro/MedScanPro/medscan_mobile
-   ```
-
-3. **Install dependencies:**
-   ```bash
-   flutter pub get
-   ```
-
-4. **Connect an Android device or start an emulator and run:**
-   ```bash
-   flutter run
-   ```
-
-That's it! The app builds and runs without entering any keys.
+> **Authoritative Final Branch:** `final-medscan-pro`  
+> **Repository:** `https://github.com/qazihasnat1122/MedScan_Pro_FYP.git`
 
 ---
 
-## 🔍 Feature & Service Status Overview
+## Architecture & Repository Structure
 
-| Module / Feature | Requires Personal Key? | How It Works Out-of-the-Box |
-|---|:---:|---|
-| **App Launch & Onboarding** | ❌ No | Fully operational. |
-| **Authentication (Demo & Email)** | ❌ No | Connects to configured Firebase project (`medscan-bed48`). Quick Demo Access logs in anonymously. |
-| **Medicine Packaging Scanner** | ❌ No | Runs 100% on-device ML Kit OCR (`Latn_ctc/optical/lstm_model.fb`) and matches against local DRAP catalog. |
-| **Drug Interaction Checker** | ❌ No | Runs 100% on-device clinical knowledge base (`ClinicalService`). |
-| **Medicine Reminders** | ❌ No | Uses native Android dose alarms & local notifications (`NotificationService`). |
-| **Nearby Pharmacies** | ❌ No | Pre-configured with a public Mapbox token (`pk.*`) for Search Box POI lookup, and automatically falls back to OpenStreetMap Overpass & Nominatim without any key. |
-| **Prescription Processing** | ❌ No | Supports On-Device OCR (`PackagingOcrParser`) and manual confirmation. Optional server-side AI extraction requires deployed Cloud Function. |
-| **MedBot (Health Assistant)** | ❌ No (Optional) | Built-in offline clinical reasoning engine handles health queries. If you wish to use live Google Gemini AI, enter your key via the in-app key icon or set `GEMINI_API_KEY` in `.env`. |
-
----
-
-## Project Structure
-
-```
+```text
 MedScan_Pro_FYP/
-├── MedScanPro/
-│   └── MedScanPro/
-│       ├── medscan_mobile/          ← Main Flutter Android/iOS application
-│       ├── medscan_web/             ← Flutter Web administration portal
-│       ├── functions/               ← Firebase Cloud Functions backend (Node.js)
-│       ├── firestore.rules          ← Firestore Security Rules
-│       ├── storage.rules            ← Firebase Storage Security Rules
-│       └── firebase.json            ← Firebase project configuration
-├── docs/
-│   └── testing/
-│       └── phase_4_evidence/        ← Phase 4 acceptance testing evidence & reports
-├── AGENTS.md                        ← AI agent development & Ponytail guidelines
-├── CHANGELOG.md                     ← Project changelog
-└── README.md                        ← This file
+├── .github/workflows/
+│   ├── web_ci.yml                         # Next.js type-check, audit, test, build & Docker validation
+│   └── build_ios.yml                      # Unsigned iOS IPA build workflow (manual/main)
+├── MedScanPro/MedScanPro/
+│   ├── medscan_mobile/                    # Flutter mobile app (Android/iOS), EN/UR + RTL, Light/Dark
+│   ├── medscan_web/                       # Flutter Web administration module
+│   ├── web/                               # Next.js 14 public site, Company Portal, Admin Portal & Playwright E2E
+│   ├── functions/                         # Firebase Cloud Functions v2 (extractPrescription, chatConsultant)
+│   ├── scripts/                           # Windows PowerShell launchers, health checks, backup/restore utilities
+│   ├── test-artifacts/                    # Verified test logs, Playwright JSON/HTML reports, screenshots & QR catalog
+│   ├── firestore.rules                    # Firestore RBAC & tenant-isolation security rules
+│   ├── storage.rules                      # Firebase Storage security rules
+│   └── firebase.json                      # Local Firebase Emulator Suite configuration
+├── docs/                                  # Phase documentation, security & excluded-files policy
+├── RESTORATION_MANIFEST.md                # Full portability, archive & restoration guide
+└── README.md                              # This document
 ```
+
+### Core Platform Capabilities
+- **Consumer Mobile App (`medscan_mobile`):** QR/barcode and on-device ML Kit OCR packaging verification, DRAP 100-medicine reference catalog, medicine price checker, same-salt alternative finder, prescription upload/extraction/review, MedBot AI & offline clinical assistant, drug interaction checker, nearby pharmacy discovery, dose reminders & notifications, safety alerts/recalls, suspicious medicine & ADR reporting, Emergency Medical QR & SOS, English/Urdu localization with RTL, and Light/Dark themes.
+- **Public Website & Portals (`web`):** Public landing & medicine safety overview, Pharmaceutical Company self-registration and portal (medicine submissions, batch serialization, price proposals, recall requests, team management), and Admin/DRAP portal (company accreditation, medicine/batch/price/recall approvals, safety alerts, suspicious/ADR report inboxes, audit logs).
 
 ---
 
-## Prerequisites
+## Local Firebase Demonstration Environment
 
-| Tool | Required Version |
-|------|-----------------|
+MedScan Pro runs completely locally on the **Firebase Emulator Suite** (`demo-medscan-local`) without touching any production cloud project:
+
+| Service | Local Address / Port |
+| :--- | :--- |
+| Next.js Web, Company & Admin Portals | `http://localhost:3000` (`/`, `/company/dashboard`, `/admin`) |
+| Firebase Emulator UI | `http://localhost:4000` |
+| Firebase Auth Emulator | `127.0.0.1:9099` |
+| Cloud Firestore Emulator | `127.0.0.1:8085` |
+| Cloud Storage Emulator | `127.0.0.1:9199` |
+
+### Default Local Demonstration Accounts (`demo-medscan-local`)
+- **Super Admin:** `superadmin@medscan.local` / `AdminPassword123!`
+- **Central Admin:** `admin@medscan.local` / `AdminPassword123!`
+- **Company Owner (GSK Pakistan):** `owner@pharma.local` / `CompanyPassword123!`
+- **Regulatory Officer (GSK Pakistan):** `compliance@pharma.local` / `CompanyPassword123!`
+- **Consumer / Patient:** `consumer@medscan.local` / `ConsumerPassword123!`
+
+---
+
+## Prerequisites (Windows / Cross-Platform)
+
+| Tool | Recommended Version |
+| :--- | :--- |
 | Flutter SDK | `^3.9.0` (Dart `^3.9.0`) |
-| Android SDK | API 33+ (Android 13 target), SDK Build Tools 34+ |
-| Java JDK | 17 (required for modern Gradle) |
-| Node.js | 18+ (only if deploying Firebase Cloud Functions) |
+| Java JDK | 17+ (`JAVA_HOME` configured; required for Gradle & Firestore Emulator) |
+| Node.js & npm | Node.js `20+` |
+| Firebase CLI | Latest (`npm install -g firebase-tools`) |
+| Android SDK | API 33+ (Android 13+) for mobile builds |
+| Python | 3.10+ (`cryptography` package) — only if decrypting the private owner archive |
 
-Verify your environment:
-```bash
-flutter doctor
-java -version
+---
+
+## Clean Clone, Restoration & Startup Instructions
+
+### 1. Clone the Final Branch
+```powershell
+git clone -b final-medscan-pro https://github.com/qazihasnat1122/MedScan_Pro_FYP.git
+cd MedScan_Pro_FYP
+```
+
+### 2. Restore Local Environment & Emulator Dataset
+
+**Option A — Project Owner (Encrypted Private Restoration Package):**  
+Sensitive local files (`web/.env.local`, `web/.env.automation`, `medscan_mobile/android/local.properties`, and the original 100-medicine + active-session Firebase Emulator exports) are stored outside Git in the encrypted offline archive (`MedScan_Pro_Private_Restoration_Package`). Restore them using the secure interactive prompt (never pass the passphrase as a command-line argument):
+
+```powershell
+python "<path-to-archive>\restore_package.py" "<path-to-cloned-MedScan_Pro_FYP>"
+```
+
+**Option B — Collaborator Setup (No Private Archive Required):**  
+Copy `MedScanPro/MedScanPro/web/.env.example` to `MedScanPro/MedScanPro/web/.env.local` (configured for `demo-medscan-local` emulators), start the Firebase Emulators, and run `npm run seed:emulator` inside `MedScanPro/MedScanPro/web`. See [RESTORATION_MANIFEST.md](RESTORATION_MANIFEST.md) for complete steps.
+
+### 3. Install Dependencies
+```powershell
+cd MedScanPro\MedScanPro\web
+npm ci
+
+cd ..\medscan_mobile
+flutter pub get
+```
+
+### 4. Start the Local Demonstration Stack
+From `MedScanPro\MedScanPro`:
+```powershell
+.\scripts\start-medscan-launcher.ps1
+```
+To stop all local emulators and servers cleanly (exporting active emulator state first):
+```powershell
+.\scripts\stop-medscan-local.ps1
+```
+
+### 5. Run the Flutter Mobile App Against Local Emulators
+From `MedScanPro\MedScanPro\medscan_mobile`:
+```powershell
+# Android Emulator (AVD)
+flutter run --dart-define=USE_FIREBASE_EMULATOR=true
+
+# Physical Android phone over LAN Wi-Fi (replace <LAN_IP> with your host IPv4)
+flutter run --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=FIREBASE_EMULATOR_HOST=<LAN_IP>
 ```
 
 ---
 
-## Optional: Live Gemini AI Configuration
+## Verified Automated Testing Results
 
-If you want live Google Gemini AI responses instead of the offline clinical reasoning engine:
+| Suite | Command | Verified Result | Notes |
+| :--- | :--- | :--- | :--- |
+| **Flutter Static Analysis** | `flutter analyze` | **0 issues** (`EXIT 0`) | Verified on fresh clone |
+| **Flutter Regression Suite** | `flutter test` | **330 / 330 passed** (`EXIT 0`) | Includes `MOB-E2E-01`–`MOB-E2E-15` host widget tests; verified on fresh clone |
+| **Flutter Android Debug APK** | `flutter build apk --debug` | **Built `app-debug.apk`** | Verified on fresh clone |
+| **Physical Android Integration** | `flutter test integration_test/app_e2e_test.dart` | **15 / 15 passed** | Executed on physical Infinix X6528 against isolated emulator ports; log preserved in `test-artifacts/` |
+| **Web TypeScript & Contract Audit** | `npm run type-check` / `npm run audit:data` | **PASSED** (`EXIT 0`) | Verified on fresh clone |
+| **Next.js Production Build** | `npm run build` | **53/53 routes compiled** (`EXIT 0`) | Verified on fresh clone |
+| **Web Unit, API & Contract Suite** | `npm test` (with emulators + Next.js `:3000`) | **101 / 101 passed** across 13 suites (`EXIT 0`) | Verified on fresh clone |
+| **Playwright Web E2E Suite** | `npx playwright test` (with emulators + Next.js `:3001`) | **10 / 10 passed** (`WEB-E2E-01`–`WEB-E2E-10`, `EXIT 0`) | Verified on fresh clone; HTML & JSON reports in `test-artifacts/` |
 
-1. Copy `.env.example` to `.env` in `medscan_mobile/`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Paste your Google Gemini API key:
-   ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
-   ```
-3. Alternatively, launch the app, open **MedBot / AI Chat**, tap the **Key icon** in the top bar, and paste your key for the current session.
-
----
-
-## Running Tests & Analysis
-
-All commands should be executed from `MedScanPro/MedScanPro/medscan_mobile`:
-
-```bash
-# Static analysis (verifies 0 errors, 0 warnings)
-flutter analyze
-
-# Run all unit and widget tests (126 tests)
-flutter test test/unit/
-
-# Run scanner and packaging OCR parser tests
-flutter test test/unit/packaging_ocr_parser_test.dart test/unit/verification_and_hologram_test.dart
-
-# Run nearby pharmacy provider comparison tests
-flutter test test/unit/nearby_pharmacy_test.dart
-```
+> **Scope & Verification Disclosures:** On-device physical Android integration tests require a connected USB Android handset, and live Cloud Gemini prescription extraction / AI chat require a valid server-side `GEMINI_API_KEY` (otherwise MedScan Pro uses its built-in offline clinical reasoning engine and on-device ML Kit OCR).
 
 ---
 
-## Common Setup Issues & Solutions
+## Security & Excluded Files
 
-| Issue | Cause | Solution |
-|---|---|---|
-| `sdk.dir` not found | `local.properties` is machine-specific | Run `flutter run` or open the project once in Android Studio; it will auto-generate `android/local.properties`. |
-| Java version error | Gradle incompatible with Java 21+ | Install and configure JDK 17 as `JAVA_HOME`. |
-| Firebase anonymous login failed | Emulator network connectivity | Ensure your emulator has working internet access. |
-| Overpass 502 / Mapbox rate limit | Upstream server traffic | MedScan Pro automatically retries fallback endpoints (Mapbox → Overpass → Nominatim). |
-
----
-
-## Acceptance Testing Evidence
-
-Phase 4 acceptance testing logs, test outputs, and screenshots are recorded in [`docs/testing/phase_4_evidence/`](docs/testing/phase_4_evidence/):
-- `phase_4_acceptance_report.md`: Detailed test report.
-- `flutter_analyze.log`: Clean static analysis report.
-- `unit_tests.log`: Complete 16/16 scanner and OCR test suite output.
-- `ocr_catalog_matching.txt`: Runtime OCR and DRAP catalog matching breakdown.
-- `scanner_live.png`: Camera viewfinder and permission screenshot.
-- `dashboard_screen.png`: Authenticated dashboard screenshot.
-
----
-
-## Git Safety & Excluded Files
-
-To protect project security and ensure repository portability, the following files and folders are excluded from Git:
-
-| File / Folder | Reason |
-|---|---|
-| `.env` | Contains private API keys |
-| `.env.local` | May contain private credentials |
-| `local.properties` | Local Android SDK path |
-| `key.properties` | Android signing credentials |
-| `*.jks / *.keystore` | App signing private keys |
-| `google-services-adminsdk*.json` | Firebase Admin credentials |
-| `serviceAccountKey.json` | Firebase Admin private key |
-| `*.pem / *.p12` | Private certificates and keys |
-| `functions/.env` | Cloud Functions secrets |
-| `functions/.env.*` | Cloud Functions environment secrets |
-
-For full details, see [`docs/EXCLUDED_FILES.md`](docs/EXCLUDED_FILES.md).
+Private API keys, service-account keys, keystores, local SDK pointers (`local.properties`), and local Firebase Emulator exports are strictly excluded from Git. See [docs/EXCLUDED_FILES.md](docs/EXCLUDED_FILES.md) and [RESTORATION_MANIFEST.md](RESTORATION_MANIFEST.md) for the complete policy and checksum verification details.
 
 ---
 
 ## License
 
-This project is a Final Year Project submission and is not licensed for public redistribution.
+This project is a Final Year Project (FYP) academic submission and is not licensed for public redistribution.

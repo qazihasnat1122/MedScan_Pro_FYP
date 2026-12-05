@@ -2,9 +2,9 @@ name: MedScan Pro — Web CI & Release Pipeline
 
 on:
   push:
-    branches: [ main, master, staging, 'release/**' ]
+    branches: [ main, master, final-medscan-pro, staging, 'release/**' ]
   pull_request:
-    branches: [ main, master, staging ]
+    branches: [ main, master, final-medscan-pro, staging ]
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web
+        working-directory: MedScanPro/MedScanPro/web
 
     steps:
       - name: Checkout Code
@@ -28,10 +28,10 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: web/package.json
+          cache-dependency-path: MedScanPro/MedScanPro/web/package-lock.json
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
 
       - name: Run TypeScript Strict Validation
         run: npm run type-check
@@ -62,7 +62,7 @@ jobs:
       - name: Build Container Image (Dry Run / Cache Check)
         uses: docker/build-push-action@v5
         with:
-          context: ./web
-          file: ./web/Dockerfile
+          context: ./MedScanPro/MedScanPro/web
+          file: ./MedScanPro/MedScanPro/web/Dockerfile
           push: false
           tags: medscan-pro-web:test

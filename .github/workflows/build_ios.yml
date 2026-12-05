@@ -21,17 +21,17 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          cd medscan_mobile
+          cd MedScanPro/MedScanPro/medscan_mobile
           flutter pub get
 
       - name: Build iOS Application (No Codesign for Simulator/Testing)
         run: |
-          cd medscan_mobile
+          cd MedScanPro/MedScanPro/medscan_mobile
           flutter build ios --no-codesign --release
 
       - name: Create Unsigned IPA Package
         run: |
-          cd medscan_mobile/build/ios/iphoneos
+          cd MedScanPro/MedScanPro/medscan_mobile/build/ios/iphoneos
           mkdir Payload
           cp -r Runner.app Payload/
           zip -r MedScanPro_iOS.ipa Payload
@@ -40,4 +40,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MedScanPro-iOS-App
-          path: medscan_mobile/build/ios/iphoneos/MedScanPro_iOS.ipa
+          path: MedScanPro/MedScanPro/medscan_mobile/build/ios/iphoneos/MedScanPro_iOS.ipa

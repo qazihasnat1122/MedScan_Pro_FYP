@@ -20,7 +20,8 @@ if ($firestoreInUse) {
     }
     
     try {
-        & $firebaseExe emulators:export $activeStateDir --project demo-medscan-local --force 2>&1 | Out-Null
+        Set-Location $rootDir
+        & $firebaseExe emulators:export "emulator-data\active_session_export" --project demo-medscan-local --force 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
             Write-Host "[PERSISTENCE] Active emulator state successfully saved!" -ForegroundColor Green
         } else {

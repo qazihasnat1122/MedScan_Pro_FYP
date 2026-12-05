@@ -21,4 +21,4 @@ $firebaseCmdObj = Get-Command "firebase.cmd" -ErrorAction SilentlyContinue
 if (-not $firebaseCmdObj) { $firebaseCmdObj = Get-Command "firebase" -ErrorAction SilentlyContinue }
 $firebaseExe = if ($firebaseCmdObj) { $firebaseCmdObj.Source } else { "firebase" }
 
-& $firebaseExe emulators:start --only auth,firestore,storage --import $backupDir --project demo-medscan-local
+& $firebaseExe emulators:start --only auth,firestore,storage --import "emulator-data" --project demo-medscan-local
