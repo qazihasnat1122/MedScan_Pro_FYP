@@ -202,6 +202,17 @@ class VerificationEngine {
     final List<String> matchedFields = [];
     final List<String> mismatchedFields = [];
 
+    // 2b. Check Medicine Regulatory Approval Status
+    if (medicine.status.isNotEmpty &&
+        medicine.status.toLowerCase() != 'approved') {
+      mismatchedFields.add(
+        'Medicine Status (${medicine.medicineName} is ${medicine.status.toUpperCase()})',
+      );
+      suspiciousReasons.add(
+        'Regulatory Warning: The medicine record has status "${medicine.status.toUpperCase()}" and is not approved by regulatory authorities.',
+      );
+    }
+
     // 3. Ambiguous OCR Check
     if (scanData.isAmbiguous) {
       uncertainties.add(
@@ -351,6 +362,30 @@ class VerificationEngine {
             ? 'Bundled Sample Batch (Unverified Demo Data)'
             : 'Authorized Manufacturer Vault';
 
+        // Check Medicine-Batch link
+        if (batch.medicineId.isNotEmpty &&
+            medicine.medicineId.isNotEmpty &&
+            batch.medicineId != medicine.medicineId) {
+          mismatchedFields.add(
+            'Medicine-Batch Link (Batch registered to ${batch.medicineId}, not ${medicine.medicineId})',
+          );
+          suspiciousReasons.add(
+            'Association Mismatch: Scanned batch record is registered for another medicine formulation (${batch.medicineId}).',
+          );
+        }
+
+        // Check Manufacturer-Batch link
+        if (batch.manufacturerId.isNotEmpty &&
+            medicine.manufacturerId.isNotEmpty &&
+            batch.manufacturerId != medicine.manufacturerId) {
+          mismatchedFields.add(
+            'Manufacturer Conflict (Batch: ${batch.manufacturerId} vs Medicine: ${medicine.manufacturerId})',
+          );
+          suspiciousReasons.add(
+            'Manufacturer Mismatch: Batch is registered to a different pharmaceutical company.',
+          );
+        }
+
         if (batch.status.toLowerCase() != 'active') {
           mismatchedFields.add(
             'Batch Status (${batch.batchNumber} is ${batch.status.toUpperCase()})',
@@ -435,10 +470,27 @@ class VerificationEngine {
 
     // 12. Resolve Final Verification State & Status
     if (suspiciousReasons.isNotEmpty) {
+      String statusLabel = 'Suspicious indicators detected';
+      if (mismatchedFields.isNotEmpty) {
+        statusLabel = 'Mismatch detected';
+      } else if (matchedBatches.any(
+        (b) => b.status.toLowerCase() == 'recalled',
+      )) {
+        statusLabel = 'Product Recalled';
+      } else if (suspiciousReasons.any(
+        (r) => r.contains('Expired Medication'),
+      )) {
+        statusLabel = 'Expired Medication';
+      } else if (suspiciousReasons.any(
+        (r) => r.contains('High-frequency scan anomaly'),
+      )) {
+        statusLabel = 'Scan Anomaly Detected';
+      }
+
       return VerificationResult(
         state: VerificationState.suspiciousDetected,
         title: VerificationState.suspiciousDetected.label,
-        verificationStatus: 'Mismatch detected',
+        verificationStatus: statusLabel,
         matchedFields: matchedFields,
         mismatchedFields: mismatchedFields,
         isTrustedSource: isTrustedBatch,
@@ -469,6 +521,7 @@ class VerificationEngine {
             'Registration: ${medicine.registrationInfo}',
           if (scanData.specialNotice.isNotEmpty)
             'Packaging Notice: ${scanData.specialNotice}',
+          'Local Demo Mode: Verified against local demonstration vault (simulated FYP demo match, not real-world DRAP authentication).',
           'Important: Reference matching confirms database alignment; optical scanning alone does not chemically prove a medicine is genuine.',
         ],
         audit: VerificationAudit(

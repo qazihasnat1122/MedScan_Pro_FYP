@@ -691,8 +691,9 @@ class PharmacyModel {
 
     final rawName = [
       (item['name'] ?? '').toString().trim(),
-      _firstNonEmpty(address, const ['amenity', 'shop']),
-      _firstNonEmpty(extratags, const ['name', 'name:en', 'brand']),
+      _firstNonEmpty(extratags, const ['name', 'name:en', 'brand', 'operator']),
+      _firstNonEmpty(address, const ['amenity', 'shop', 'pharmacy']),
+      (item['display_name'] ?? '').toString().split(',').first.trim(),
     ].firstWhere((s) => s.isNotEmpty, orElse: () => '');
     final name = rawName.isNotEmpty ? rawName : 'Unnamed pharmacy';
 

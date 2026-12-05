@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* In-page anchors: smooth scroll and clear the sticky header */
+html { scroll-behavior: smooth; }
+section[id] { scroll-margin-top: 6rem; }
+
+@layer base {
+  body {
+    @apply font-sans text-slateText bg-offwhite antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1, h2, h3 { @apply font-display text-navy; letter-spacing: -0.02em; }
+  :focus-visible {
+    outline: 2px solid #2DD4BF;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+@layer components {
+  /* Subtle verification grid used on dark hero / login artwork */
+  .bg-verify-grid {
+    background-image:
+      linear-gradient(rgba(45,212,191,0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(45,212,191,0.07) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .glass {
+    @apply bg-white/70 backdrop-blur-xl border border-white/60;
+  }
+  .glass-dark {
+    @apply bg-white/5 backdrop-blur-xl border border-white/10;
+  }
+  .text-gradient {
+    background: linear-gradient(90deg, #10B981 0%, #2DD4BF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-dark;
+  }
+}
+
+/* Prevent SVG icons in sidebars and headers from expanding out of bounds */
+svg.sidebar-icon {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  max-width: 20px !important;
+  max-height: 20px !important;
+  flex-shrink: 0 !important;
+}
+
+/* Scroll reveal (see components/ui/Reveal.tsx) */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* Skeleton shimmer for loading states */
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: #E2E8F0; border-radius: 8px; }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#075A70</color>
+    <color name="medscan_primary">#087F8C</color>
+    <color name="medscan_mint">#16B8A6</color>
+</resources>

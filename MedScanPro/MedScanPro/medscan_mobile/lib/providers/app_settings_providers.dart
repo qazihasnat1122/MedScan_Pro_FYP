@@ -4,15 +4,43 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/localization/app_strings.dart';
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
-  @override
-  ThemeMode build() => ThemeMode.light;
+  static const _key = 'medscan_theme_mode';
 
-  void toggleTheme() {
-    state = state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+  @override
+  ThemeMode build() {
+    _loadFromPrefs();
+    return ThemeMode.light;
   }
 
-  void setTheme(ThemeMode mode) {
+  Future<void> _loadFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_key);
+      if (saved == 'dark') {
+        state = ThemeMode.dark;
+      } else if (saved == 'light') {
+        state = ThemeMode.light;
+      } else if (saved == 'system') {
+        state = ThemeMode.system;
+      }
+    } catch (e) {
+      debugPrint('[ThemeModeNotifier] Failed to load saved theme: $e');
+    }
+  }
+
+  Future<void> toggleTheme() async {
+    final newMode = state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    await setTheme(newMode);
+  }
+
+  Future<void> setTheme(ThemeMode mode) async {
     state = mode;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, mode.name);
+    } catch (e) {
+      debugPrint('[ThemeModeNotifier] Failed to persist theme: $e');
+    }
   }
 }
 
@@ -21,15 +49,41 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(() {
 });
 
 class LanguageNotifier extends Notifier<AppLanguage> {
-  @override
-  AppLanguage build() => AppLanguage.en;
+  static const _key = 'medscan_language';
 
-  void toggleLanguage() {
-    state = state == AppLanguage.en ? AppLanguage.ur : AppLanguage.en;
+  @override
+  AppLanguage build() {
+    _loadFromPrefs();
+    return AppLanguage.en;
   }
 
-  void setLanguage(AppLanguage language) {
+  Future<void> _loadFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_key);
+      if (saved == 'ur') {
+        state = AppLanguage.ur;
+      } else if (saved == 'en') {
+        state = AppLanguage.en;
+      }
+    } catch (e) {
+      debugPrint('[LanguageNotifier] Failed to load saved language: $e');
+    }
+  }
+
+  Future<void> toggleLanguage() async {
+    final next = state == AppLanguage.en ? AppLanguage.ur : AppLanguage.en;
+    await setLanguage(next);
+  }
+
+  Future<void> setLanguage(AppLanguage language) async {
     state = language;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, language == AppLanguage.ur ? 'ur' : 'en');
+    } catch (e) {
+      debugPrint('[LanguageNotifier] Failed to persist language: $e');
+    }
   }
 }
 

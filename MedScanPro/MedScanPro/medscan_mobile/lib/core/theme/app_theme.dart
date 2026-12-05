@@ -9,6 +9,7 @@ import 'app_colors.dart';
 class AppTheme {
   // ── Standard Font Family ──────────────────────────────────────────────
   static const String fontFamily = 'Roboto';
+  static const List<String> fontFamilyFallback = ['Noto Sans Arabic', 'Roboto'];
 
   // ── Light Theme ───────────────────────────────────────────────────────
   static ThemeData get lightTheme {
@@ -39,6 +40,7 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.lightBg,
       cardColor: AppColors.lightCard,
       fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
 
       // Card Theme (Material 3 with subtle 1px border & delicate drop shadow)
       cardTheme: CardThemeData(
@@ -63,6 +65,7 @@ class AppTheme {
           statusBarIconBrightness: Brightness.dark,
         ),
         titleTextStyle: TextStyle(
+          inherit: false,
           color: AppColors.textDark,
           fontSize: 18,
           fontWeight: FontWeight.w700,
@@ -117,6 +120,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
+            inherit: false,
             fontSize: 14,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.1,
@@ -134,6 +138,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
+            inherit: false,
             fontSize: 14,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.1,
@@ -145,7 +150,11 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            inherit: false,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -169,62 +178,84 @@ class AppTheme {
       // Typography Hierarchy
       textTheme: const TextTheme(
         displayLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 32,
           fontWeight: FontWeight.w800,
           color: AppColors.textDark,
           letterSpacing: -0.8,
         ),
         headlineLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 26,
           fontWeight: FontWeight.w700,
           color: AppColors.textDark,
           letterSpacing: -0.5,
         ),
         headlineMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: AppColors.textDark,
           letterSpacing: -0.3,
         ),
         titleLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 17,
           fontWeight: FontWeight.w700,
           color: AppColors.textDark,
           letterSpacing: -0.2,
         ),
         titleMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 15,
           fontWeight: FontWeight.w600,
           color: AppColors.textDark,
         ),
         titleSmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.textSecondary,
         ),
         bodyLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 15,
           fontWeight: FontWeight.w400,
           color: AppColors.textDark,
           height: 1.45,
         ),
         bodyMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w400,
           color: AppColors.textSecondary,
           height: 1.4,
         ),
         bodySmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 11,
           fontWeight: FontWeight.w400,
           color: AppColors.textMuted,
         ),
         labelLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.textDark,
         ),
         labelSmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,
@@ -264,6 +295,7 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.darkBg,
       cardColor: AppColors.darkCard,
       fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
 
       // Card Theme (Dark mode elevated with subtle slate border)
       cardTheme: CardThemeData(
@@ -288,6 +320,7 @@ class AppTheme {
           statusBarIconBrightness: Brightness.light,
         ),
         titleTextStyle: TextStyle(
+          inherit: false,
           color: AppColors.textLight,
           fontSize: 18,
           fontWeight: FontWeight.w700,
@@ -342,8 +375,9 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
+            inherit: false,
             fontSize: 14,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             letterSpacing: 0.1,
           ),
         ),
@@ -359,9 +393,22 @@ class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: const TextStyle(
+            inherit: false,
             fontSize: 14,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.1,
+          ),
+        ),
+      ),
+
+      // Text Buttons (Matching light theme for smooth AnimatedTheme interpolation)
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryLight,
+          textStyle: const TextStyle(
+            inherit: false,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -374,65 +421,96 @@ class AppTheme {
         shape: CircleBorder(),
       ),
 
+      // Bottom Navigation Bar Theme (Matching light theme for smooth AnimatedTheme interpolation)
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: AppColors.darkCard,
+        selectedItemColor: AppColors.primaryLight,
+        unselectedItemColor: AppColors.textMutedDark,
+        type: BottomNavigationBarType.fixed,
+        elevation: 8,
+      ),
+
       // Typography Hierarchy
       textTheme: const TextTheme(
         displayLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 32,
           fontWeight: FontWeight.w800,
           color: AppColors.textLight,
           letterSpacing: -0.8,
         ),
         headlineLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 26,
           fontWeight: FontWeight.w700,
           color: AppColors.textLight,
           letterSpacing: -0.5,
         ),
         headlineMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: AppColors.textLight,
           letterSpacing: -0.3,
         ),
         titleLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 17,
           fontWeight: FontWeight.w700,
           color: AppColors.textLight,
           letterSpacing: -0.2,
         ),
         titleMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 15,
           fontWeight: FontWeight.w600,
           color: AppColors.textLight,
         ),
         titleSmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.textLightSecondary,
         ),
         bodyLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 15,
           fontWeight: FontWeight.w400,
           color: AppColors.textLight,
           height: 1.45,
         ),
         bodyMedium: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w400,
           color: AppColors.textLightSecondary,
           height: 1.4,
         ),
         bodySmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 11,
           fontWeight: FontWeight.w400,
           color: AppColors.textMutedDark,
         ),
         labelLarge: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.textLight,
         ),
         labelSmall: TextStyle(
+          inherit: false,
+          textBaseline: TextBaseline.alphabetic,
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,

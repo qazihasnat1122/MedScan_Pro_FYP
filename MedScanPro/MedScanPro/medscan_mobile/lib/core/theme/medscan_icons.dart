@@ -42,6 +42,23 @@ class MedScanIcons {
       strokeWidth: strokeWidth,
     );
   }
+
+  /// Official MedScan Pro medical cross logo with embedded clinical ECG pulse waveform.
+  static Widget pulseCross({
+    Key? key,
+    double size = 26.0,
+    Color crossColor = const Color(0xFF2DD4BF),
+    Color pulseColor = const Color(0xFF0B243B),
+    double strokeWidth = 2.0,
+  }) {
+    return MedScanPulseCrossIcon(
+      key: key,
+      size: size,
+      crossColor: crossColor,
+      pulseColor: pulseColor,
+      strokeWidth: strokeWidth,
+    );
+  }
 }
 
 /// Custom painter widget for MedScan Pro's distinctive medicine scanner icon.
@@ -232,5 +249,107 @@ class _VerifyShieldPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _VerifyShieldPainter oldDelegate) {
     return oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
+  }
+}
+
+/// Custom painter widget for MedScan Pro's official medical cross logo with ECG heartbeat pulse.
+class MedScanPulseCrossIcon extends StatelessWidget {
+  final double size;
+  final Color crossColor;
+  final Color pulseColor;
+  final double strokeWidth;
+
+  const MedScanPulseCrossIcon({
+    super.key,
+    this.size = 26.0,
+    this.crossColor = const Color(0xFF2DD4BF),
+    this.pulseColor = const Color(0xFF0B243B),
+    this.strokeWidth = 2.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: _PulseCrossPainter(
+          crossColor: crossColor,
+          pulseColor: pulseColor,
+          strokeWidth: strokeWidth,
+        ),
+      ),
+    );
+  }
+}
+
+class _PulseCrossPainter extends CustomPainter {
+  final Color crossColor;
+  final Color pulseColor;
+  final double strokeWidth;
+
+  _PulseCrossPainter({
+    required this.crossColor,
+    required this.pulseColor,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 24.0;
+    canvas.save();
+    canvas.scale(scale, scale);
+
+    // 1. Draw rounded medical cross in crossColor
+    final crossPath = Path();
+    // Arm thickness: 8dp, length: 22dp (margin 1dp from edges)
+    // Horizontal bar
+    final horizRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(1.0, 8.0, 22.0, 8.0),
+      const Radius.circular(3.2),
+    );
+    // Vertical bar
+    final vertRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(8.0, 1.0, 8.0, 22.0),
+      const Radius.circular(3.2),
+    );
+
+    crossPath.addRRect(horizRRect);
+    crossPath.addRRect(vertRRect);
+
+    final crossPaint = Paint()
+      ..color = crossColor
+      ..style = PaintingStyle.fill;
+
+    canvas.drawPath(crossPath, crossPaint);
+
+    // 2. Draw ECG pulse waveform running horizontally through the cross
+    final pulsePath = Path();
+    pulsePath.moveTo(1.0, 12.0);
+    pulsePath.lineTo(7.5, 12.0);
+    pulsePath.lineTo(9.5, 13.5);
+    pulsePath.lineTo(11.8, 6.2);   // Tall R-wave peak
+    pulsePath.lineTo(14.0, 17.8);  // Deep S-wave valley
+    pulsePath.lineTo(16.0, 12.0);
+    pulsePath.lineTo(23.0, 12.0);
+
+    final pulsePaint = Paint()
+      ..color = pulseColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(pulsePath, pulsePaint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PulseCrossPainter oldDelegate) {
+    return oldDelegate.crossColor != crossColor ||
+        oldDelegate.pulseColor != pulseColor ||
+        oldDelegate.strokeWidth != strokeWidth;
   }
 }

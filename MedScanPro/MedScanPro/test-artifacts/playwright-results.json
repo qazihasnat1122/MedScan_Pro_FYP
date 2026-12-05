@@ -1,0 +1,542 @@
+{
+  "config": {
+    "argv": [
+      "C:\\nvm4w\\nodejs\\node.exe",
+      "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\node_modules\\@playwright\\test\\cli.js",
+      "test"
+    ],
+    "configFile": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\playwright.config.ts",
+    "rootDir": "C:/Users/Nouman/Documents/fINAL dOCUMENTS/Sehut Scan App/MedScan_Pro_FYP/MedScanPro/MedScanPro/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/Nouman/Documents/fINAL dOCUMENTS/Sehut Scan App/MedScan_Pro_FYP/MedScanPro/MedScanPro/web/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "Google Chrome",
+        "name": "Google Chrome",
+        "testDir": "C:/Users/Nouman/Documents/fINAL dOCUMENTS/Sehut Scan App/MedScan_Pro_FYP/MedScanPro/MedScanPro/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "Google Chrome",
+        "testDir": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\e2e",
+        "snapshotDir": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "baseURL": "http://localhost:3001",
+          "channel": "chrome",
+          "trace": "retain-on-failure",
+          "screenshot": "on",
+          "video": "off",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "Google Chrome"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\test-artifacts\\playwright-report",
+          "open": "never"
+        }
+      ],
+      [
+        "json",
+        {
+          "outputFile": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\test-artifacts\\playwright-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "medscan_lifecycle.spec.ts",
+      "file": "medscan_lifecycle.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "MedScan Pro — Comprehensive Web E2E LifeCycle Suite (WEB-E2E-01 to WEB-E2E-10)",
+          "file": "medscan_lifecycle.spec.ts",
+          "line": 6,
+          "column": 6,
+          "specs": [
+            {
+              "title": "WEB-E2E-01: Public Portal Landing Page & Navigation Verification",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5044,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:10:59.246Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--119b3-age-Navigation-Verification-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-7bb8d5c8933a739c4cca",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 8,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-02: Pharmaceutical Company Registration Form Validation",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3623,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:05.162Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--ffb1f-egistration-Form-Validation-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-98c5cb57747a40dece76",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 27,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-03: Pharmaceutical Company Registration Submission & Pending Verification State",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4905,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:08.812Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--dc2e3--Pending-Verification-State-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-d67c93eacbbf9187e4b5",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 53,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-04: Administrator Authentication",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9652,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:13.744Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--47a53-dministrator-Authentication-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-2b0c09975322b224ea65",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 76,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-05: Administrator Company Review & Approval Workflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12921,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:23.428Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--52ef8-ny-Review-Approval-Workflow-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-f0359dbb7cbd17261fa5",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 92,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-06: Approved Pharmaceutical Company Login & Dashboard Access",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9324,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:36.377Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--12674-pany-Login-Dashboard-Access-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-72fc1bc9fa36bd752a0f",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 114,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-07: Company Medicine Catalog Specification Submission",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11546,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:45.758Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--2687a-og-Specification-Submission-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-ee39010c468bb46146e0",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 133,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-08: Company Production Batch Registration with Expiry Schedules",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9647,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:11:57.329Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--9497d-ation-with-Expiry-Schedules-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-e3e897f3fb20cb960fbb",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 187,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-09: Administrator Review and Verification of Submitted Medicine",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12864,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:12:06.999Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--d1775-ation-of-Submitted-Medicine-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-bc8d8c1260181701041b",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 216,
+              "column": 3
+            },
+            {
+              "title": "WEB-E2E-10: Multi-Tenant Isolation & Role Boundary Enforcement",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Google Chrome",
+                  "projectName": "Google Chrome",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8878,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-28T11:12:19.887Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Nouman\\Documents\\fINAL dOCUMENTS\\Sehut Scan App\\MedScan_Pro_FYP\\MedScanPro\\MedScanPro\\web\\test-results\\medscan_lifecycle-MedScan--34186-n-Role-Boundary-Enforcement-Google-Chrome\\test-finished-1.png"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "3ec5aa396cdb7d9e2c44-4b3cc0aea3aacd0bd824",
+              "file": "medscan_lifecycle.spec.ts",
+              "line": 238,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-28T11:10:57.530Z",
+    "duration": 91795.023,
+    "expected": 10,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

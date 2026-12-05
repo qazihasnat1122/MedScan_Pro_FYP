@@ -2,23 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/localization/app_strings.dart';
 import '../../providers/medication_providers.dart';
 import '../../providers/pharmacy_providers.dart';
 import '../../providers/safety_providers.dart';
 import '../../services/ai_rag_service.dart';
 import '../../providers/app_settings_providers.dart';
+import 'widgets/formatted_chat_bubble_text.dart';
+import 'widgets/medbot_header.dart';
+import 'widgets/medbot_theme_tokens.dart';
+import 'widgets/medbot_typing_indicator.dart';
 
 class ChatMessage {
   final String text;
   final bool isUser;
   final DateTime timestamp;
   final List<String>? suggestions;
+  final List<MedBotSource>? sources;
+  final String? groundingStatus;
+  final String? modelUsed;
 
   ChatMessage({
     required this.text,
     required this.isUser,
     required this.timestamp,
     this.suggestions,
+    this.sources,
+    this.groundingStatus,
+    this.modelUsed,
   });
 }
 
@@ -36,8 +47,6 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   final AiRagService _ragService = AiRagService();
   bool _isTyping = false;
 
-  static const Color primaryTeal = Color(0xFF007A78);
-
   final List<String> _quickPrompts = [
     'Can I take Panadol with Brufen?',
     'What should I do if I missed a dose?',
@@ -52,7 +61,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     _messages.add(
       ChatMessage(
         text:
-            'Hello! I am your AI Medicine Assistant.\n\nI provide AI-generated medicine information for reference only. I can check dosage guidelines, food instructions, and missed dose advice. Remember that I do not diagnose medical conditions.\n\nHow can I help you today?',
+            'Hello! I am MedBot, your AI Medicine Information Assistant.\n\nI provide AI-generated medicine information for reference only. I can check dosage guidelines, food instructions, and missed dose advice. Remember that I do not diagnose medical conditions.\n\nHow can I help you today?',
         isUser: false,
         timestamp: DateTime.now(),
         suggestions: _quickPrompts.take(3).toList(),
@@ -77,80 +86,6 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
         );
       }
     });
-  }
-
-  void _showApiKeyDialog() {
-    final keyCtrl = TextEditingController(text: AiRagService.geminiApiKey);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: const [
-            Icon(Icons.vpn_key_outlined, color: primaryTeal),
-            SizedBox(width: 8),
-            Text(
-              'AI Assistant Key',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your LLM API Key (OpenAI/OpenRouter format: sk-... or Google Gemini format: AIza...) to enable live cloud AI consulting. (Leave blank to use the embedded clinical offline safety engine).',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: keyCtrl,
-              obscureText: true,
-              decoration: InputDecoration(
-                hintText: 'sk-... or AIzaSy...',
-                labelText: 'AI API Key',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryTeal,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              AiRagService.geminiApiKey = keyCtrl.text.trim();
-              Navigator.pop(ctx);
-              final isConfigured = AiRagService.geminiApiKey.isNotEmpty;
-              final isSk = AiRagService.geminiApiKey.startsWith('sk-');
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isConfigured
-                        ? (isSk
-                            ? 'OpenAI/OpenRouter LLM connected!'
-                            : 'Google Gemini LLM connected!')
-                        : 'Using Offline Clinical Safety Engine',
-                  ),
-                  backgroundColor: primaryTeal,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            child: const Text('Save Key'),
-          ),
-        ],
-      ),
-    );
   }
 
   bool _isPharmacySearchQuery(String text) {
@@ -216,7 +151,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
             final distStr = p.approximateDistanceKm.isFinite
                 ? '${p.approximateDistanceKm.toStringAsFixed(1)} km away'
                 : '';
-            buffer.writeln('${i + 1}. **${p.name}** ${distStr.isNotEmpty ? "($distStr)" : ""}');
+            buffer.writeln(
+              '${i + 1}. **${p.name}** ${distStr.isNotEmpty ? "($distStr)" : ""}',
+            );
             if (p.fullAddress.isNotEmpty) {
               buffer.writeln('   • Address: ${p.fullAddress}');
             }
@@ -228,15 +165,19 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
             }
             buffer.writeln();
           }
-          buffer.writeln('⚠️ *Operating hours and medicine stock are not guaranteed — call ahead to confirm availability.*');
+          buffer.writeln(
+            '⚠️ *Operating hours and medicine stock are not guaranteed — call ahead to confirm availability.*',
+          );
           pharmacyReply = buffer.toString();
         } else {
-          pharmacyReply = 'No nearby pharmacies could be found near your current coordinates through the configured map service.\n\n'
+          pharmacyReply =
+              'No nearby pharmacies could be found near your current coordinates through the configured map service.\n\n'
               '• You can open the dedicated **Nearby Pharmacies** tab for an expanded radius search.\n'
               '• Always buy medicines from licensed, verified pharmacies.';
         }
       } catch (e) {
-        pharmacyReply = 'Unable to search nearby pharmacies from live GPS location: ${e.toString().replaceAll("Exception:", "").trim()}.\n\n'
+        pharmacyReply =
+            'Unable to search nearby pharmacies from live GPS location: ${e.toString().replaceAll("Exception:", "").trim()}.\n\n'
             'Please verify location permissions or open the **Nearby Pharmacies** map tab.';
       }
 
@@ -269,26 +210,50 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     }).toList();
 
     // 3. LLM GENERATION: Query Health & Medicine Consultant
-    final result = await _ragService.queryConsultantDetailed(
-      userQuery: query,
-      activeMeds: activeMeds,
-      emergencyProfile: emergencyProfile,
-      conversationHistory: history,
-    );
+    try {
+      final currentLang = ref.read(languageProvider);
+      final preferredLang = currentLang == AppLanguage.ur ? 'ur' : 'en';
 
-    if (!mounted) return;
-    setState(() {
-      _isTyping = false;
-      _messages.add(
-        ChatMessage(
-          text: result.text,
-          isUser: false,
-          timestamp: DateTime.now(),
-          suggestions: _generateFollowUps(query),
-        ),
+      final result = await _ragService.queryConsultantDetailed(
+        userQuery: query,
+        activeMeds: activeMeds,
+        emergencyProfile: emergencyProfile,
+        conversationHistory: history,
+        preferredLanguage: preferredLang,
       );
-    });
-    _scrollToBottom();
+
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: result.text,
+            isUser: false,
+            timestamp: DateTime.now(),
+            suggestions: _generateFollowUps(query),
+            sources: result.sources,
+            groundingStatus: result.groundingStatus,
+            modelUsed: result.modelUsed,
+          ),
+        );
+      });
+      _scrollToBottom();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text:
+                'I could not complete the request right now due to a network or service issue.\n\n$e',
+            isUser: false,
+            timestamp: DateTime.now(),
+            suggestions: ['Try again', 'Check drug interactions'],
+          ),
+        );
+      });
+      _scrollToBottom();
+    }
   }
 
   List<String> _generateFollowUps(String query) {
@@ -314,121 +279,108 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     ];
   }
 
+  Future<void> _showResetChatDialog(AppStrings strings) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(strings.clearChatTitle),
+        content: Text(strings.clearChatConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(strings.cancelAction),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(strings.clearChatAction),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      setState(() {
+        _messages.clear();
+        _messages.add(
+          ChatMessage(
+            text: strings.isUrdu
+                ? 'گفتگو کی تاریخ صاف کر دی گئی ہے۔ اب میں آپ کی ادویات سے متعلق کیا مدد کر سکتا ہوں؟'
+                : 'Chat history cleared. How can I assist you with your medications now?',
+            isUser: false,
+            timestamp: DateTime.now(),
+            suggestions: _quickPrompts.take(3).toList(),
+          ),
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = Theme.of(context).cardColor;
-    final textPrimary = isDark
-        ? const Color(0xFFF8FAFC)
-        : const Color(0xFF0F172A);
-    final textMuted = isDark
-        ? const Color(0xFF94A3B8)
-        : const Color(0xFF64748B);
-    final borderColor = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFE2E8F0);
-    final inputBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+    final tokens = MedBotThemeTokens.of(context);
+
+    final suggestedCards = [
+      _SuggestedQuestionData(
+        icon: Icons.medication_outlined,
+        question: strings.suggestedQuestion1,
+      ),
+      _SuggestedQuestionData(
+        icon: Icons.event_repeat_rounded,
+        question: strings.suggestedQuestion2,
+      ),
+      _SuggestedQuestionData(
+        icon: Icons.science_outlined,
+        question: strings.suggestedQuestion3,
+      ),
+    ];
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.smart_toy_outlined,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.aiAssistant,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const Text(
-                    'AI-generated medicine info for reference only',
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.vpn_key_outlined,
-              color: Colors.white,
-              size: 22,
-            ),
-            tooltip: 'Gemini LLM Key',
-            onPressed: _showApiKeyDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            tooltip: 'Clear Chat',
-            onPressed: () {
-              setState(() {
-                _messages.clear();
-                _messages.add(
-                  ChatMessage(
-                    text:
-                        'Chat history cleared. How can I assist you with your medications now?',
-                    isUser: false,
-                    timestamp: DateTime.now(),
-                    suggestions: _quickPrompts.take(3).toList(),
-                  ),
-                );
-              });
-            },
-          ),
-        ],
+      backgroundColor: tokens.screenBg,
+      appBar: MedBotHeader(
+        title: strings.medBotTitle,
+        subtitle: strings.medBotSubtitle,
+        isLoading: _isTyping,
+        onReset: () => _showResetChatDialog(strings),
       ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Column(
             children: [
-              // Medical disclaimer banner
+              // ── 1. Medical Safety Disclaimer Banner ─────────────────────
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: tokens.disclaimerBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: tokens.disclaimerBorder, width: 1),
                 ),
-                color: isDark
-                    ? const Color(0xFF451A03).withValues(alpha: 0.3)
-                    : const Color(0xFFFEF3C7),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: Color(0xFFD97706),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1.5),
+                      child: Icon(
+                        tokens.disclaimerIcon == const Color(0xFFF59E0B)
+                            ? Icons.warning_amber_rounded
+                            : Icons.info_outline,
+                        size: 16,
+                        color: tokens.disclaimerIcon,
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         strings.aiDisclaimer,
                         style: TextStyle(
-                          fontSize: 11,
-                          color: isDark
-                              ? const Color(0xFFFDE68A)
-                              : const Color(0xFF92400E),
+                          fontSize: 11.5,
+                          height: 1.38,
+                          color: tokens.disclaimerText,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -437,96 +389,109 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                 ),
               ),
 
-              // Messages list
+              // ── 2. Chat Messages & Suggested Question Cards ─────────────
               Expanded(
                 child: ListView.builder(
                   controller: _scrollCtrl,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _messages.length,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  itemCount: _messages.length + (_messages.length <= 1 ? 1 : 0),
                   itemBuilder: (context, index) {
-                    final msg = _messages[index];
-                    return _buildMessageItem(
-                      msg,
-                      cardBg,
-                      borderColor,
-                      textPrimary,
-                      textMuted,
+                    if (index < _messages.length) {
+                      final msg = _messages[index];
+                      return _AnimatedMessageBubble(
+                        key: ValueKey('${msg.timestamp.millisecondsSinceEpoch}_$index'),
+                        child: _buildMessageItem(msg, tokens, strings),
+                      );
+                    }
+
+                    // Suggested Questions Section shown under the welcome message
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            strings.suggestedQuestionsHeader,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.secondaryText,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                        ...List.generate(suggestedCards.length, (cardIdx) {
+                          final item = suggestedCards[cardIdx];
+                          return _SuggestedQuestionCard(
+                            key: ValueKey('suggested_card_$cardIdx'),
+                            icon: item.icon,
+                            question: item.question,
+                            tokens: tokens,
+                            index: cardIdx,
+                            onTap: () => _handleSend(item.question),
+                          );
+                        }),
+                        const SizedBox(height: 8),
+                      ],
                     );
                   },
                 ),
               ),
 
-              // Typing indicator
+              // ── 3. Animated Typing Indicator ───────────────────────────
               if (_isTyping)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: primaryTeal,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'MedScan AI is formulating clinical response...',
-                              style: TextStyle(fontSize: 12, color: textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                MedBotTypingIndicator(statusText: strings.medBotTyping),
 
-              // Bottom Input bar
+              // ── 4. Message Input Composer ──────────────────────────────
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: cardBg,
-                  border: Border(top: BorderSide(color: borderColor)),
+                  color: tokens.screenBg,
+                  border: Border(
+                    top: BorderSide(color: tokens.cardBorder, width: 1),
+                  ),
                 ),
                 child: SafeArea(
+                  top: false,
                   child: Row(
                     children: [
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
-                            color: inputBg,
+                            color: tokens.inputBg,
                             borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: tokens.cardBorder,
+                              width: 1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.02),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
                           ),
                           child: TextField(
                             controller: _inputCtrl,
                             textInputAction: TextInputAction.send,
-                            style: TextStyle(color: textPrimary),
+                            style: TextStyle(
+                              color: tokens.primaryText,
+                              fontSize: 14,
+                            ),
                             onSubmitted: (_) => _handleSend(),
                             decoration: InputDecoration(
                               hintText: strings.askMedicationQuestion,
                               hintStyle: TextStyle(
                                 fontSize: 13,
-                                color: textMuted,
+                                color: tokens.secondaryText.withValues(alpha: 0.7),
                               ),
                               contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
+                                horizontal: 18,
                                 vertical: 12,
                               ),
                               border: InputBorder.none,
@@ -534,20 +499,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        decoration: const BoxDecoration(
-                          color: primaryTeal,
-                          shape: BoxShape.circle,
-                        ),
-                        child: IconButton(
-                          icon: const Icon(
-                            Icons.send_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                          onPressed: () => _handleSend(),
-                        ),
+                      const SizedBox(width: 10),
+                      _SendButton(
+                        tokens: tokens,
+                        onPressed: () => _handleSend(),
                       ),
                     ],
                   ),
@@ -562,23 +517,21 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
 
   Widget _buildMessageItem(
     ChatMessage msg,
-    Color cardBg,
-    Color borderColor,
-    Color textPrimary,
-    Color textMuted,
+    MedBotThemeTokens tokens,
+    AppStrings strings,
   ) {
     final isUser = msg.isUser;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       child: Column(
-        crossAxisAlignment: isUser
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
+        crossAxisAlignment:
+            isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: isUser
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
+            mainAxisAlignment:
+                isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!isUser) ...[
@@ -586,12 +539,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                   width: 34,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: primaryTeal.withValues(alpha: 0.15),
+                    color: tokens.tealAccent.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
+                    border: Border.all(
+                      color: tokens.tealAccent.withValues(alpha: 0.3),
+                      width: 1,
+                    ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.smart_toy_outlined,
-                    color: primaryTeal,
+                    color: tokens.tealAccent,
                     size: 18,
                   ),
                 ),
@@ -604,22 +561,24 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: isUser ? primaryTeal : cardBg,
-                    borderRadius: BorderRadius.circular(16).copyWith(
+                    color: isUser ? tokens.userBubble : tokens.assistantBubble,
+                    borderRadius: BorderRadius.circular(18).copyWith(
                       bottomRight: isUser
-                          ? const Radius.circular(2)
-                          : const Radius.circular(16),
+                          ? const Radius.circular(4)
+                          : const Radius.circular(18),
                       bottomLeft: !isUser
-                          ? const Radius.circular(2)
-                          : const Radius.circular(16),
+                          ? const Radius.circular(4)
+                          : const Radius.circular(18),
                     ),
-                    border: Border.all(
-                      color: isUser ? Colors.transparent : borderColor,
-                    ),
+                    border: isUser
+                        ? null
+                        : Border.all(color: tokens.cardBorder, width: 1),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 6,
+                        color: isUser
+                            ? tokens.userBubble.withValues(alpha: 0.22)
+                            : Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
                     ],
@@ -627,18 +586,108 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SelectableText(
-                        msg.text,
-                        style: TextStyle(
+                      FormattedChatBubbleText(
+                        text: msg.text,
+                        baseStyle: TextStyle(
                           fontSize: 14,
-                          height: 1.45,
-                          color: isUser ? Colors.white : textPrimary,
+                          height: 1.48,
+                          color: isUser ? tokens.userText : tokens.primaryText,
                         ),
+                        isUser: isUser,
                       ),
+                      if (!isUser &&
+                          msg.sources != null &&
+                          msg.sources!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF042F2E)
+                                : const Color(0xFFF0FDFA),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF115E59)
+                                  : const Color(0xFF99F6E4),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    msg.sources!.any(
+                                          (s) =>
+                                              s.type == 'alert' ||
+                                              s.status == 'recalled',
+                                        )
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.verified_outlined,
+                                    size: 14,
+                                    color: msg.sources!.any(
+                                          (s) =>
+                                              s.type == 'alert' ||
+                                              s.status == 'recalled',
+                                        )
+                                        ? const Color(0xFFDC2626)
+                                        : tokens.tealAccent,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      msg.sources!.any(
+                                            (s) =>
+                                                s.type == 'alert' ||
+                                                s.status == 'recalled',
+                                          )
+                                          ? 'DRAP Safety / Recall Record'
+                                          : 'MedScan Pro Verified Registry Record',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: msg.sources!.any(
+                                              (s) =>
+                                                  s.type == 'alert' ||
+                                                  s.status == 'recalled',
+                                            )
+                                            ? const Color(0xFFDC2626)
+                                            : tokens.tealAccent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              ...msg.sources!.take(2).map(
+                                (s) => Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '• ${s.title}: ${s.details}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: tokens.secondaryText,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (!isUser) ...[
                         const SizedBox(height: 8),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             InkWell(
                               onTap: () {
@@ -646,58 +695,75 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                                   ClipboardData(text: msg.text),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Copied response to clipboard',
-                                    ),
-                                    duration: Duration(seconds: 1),
+                                  SnackBar(
+                                    content: Text(strings.copiedToClipboard),
+                                    duration: const Duration(seconds: 1),
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                               },
-                              child: Row(
-                                children: [
-                                  Icon(Icons.copy, size: 14, color: textMuted),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Copy',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: textMuted,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.copy,
+                                      size: 14,
+                                      color: tokens.secondaryText,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      strings.copyResponse,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: tokens.secondaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 16),
                             InkWell(
                               onTap: () {
                                 SystemSound.play(SystemSoundType.click);
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Voice playback simulated'),
-                                    duration: Duration(seconds: 1),
+                                  SnackBar(
+                                    content: Text(strings.voicePlaybackSimulated),
+                                    duration: const Duration(seconds: 1),
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                               },
-                              child: Row(
-                                children: const [
-                                  Icon(
-                                    Icons.volume_up_outlined,
-                                    size: 14,
-                                    color: primaryTeal,
-                                  ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Speak',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: primaryTeal,
-                                      fontWeight: FontWeight.bold,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.volume_up_outlined,
+                                      size: 14,
+                                      color: tokens.tealAccent,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      strings.isUrdu ? 'آواز' : 'Speak',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: tokens.tealAccent,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -738,16 +804,18 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                   return ActionChip(
                     label: Text(
                       s,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: primaryTeal,
+                        color: tokens.tealAccent,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    backgroundColor: cardBg,
-                    side: BorderSide(color: primaryTeal.withValues(alpha: 0.3)),
+                    backgroundColor: tokens.assistantBubble,
+                    side: BorderSide(
+                      color: tokens.tealAccent.withValues(alpha: 0.35),
+                    ),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
+                      horizontal: 6,
                       vertical: 2,
                     ),
                     onPressed: () {
@@ -763,6 +831,301 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _SuggestedQuestionData {
+  final IconData icon;
+  final String question;
+
+  const _SuggestedQuestionData({
+    required this.icon,
+    required this.question,
+  });
+}
+
+/// Interactive Suggested Question Card with tactile press scale feedback
+/// and sequential staggered entrance.
+class _SuggestedQuestionCard extends StatefulWidget {
+  final IconData icon;
+  final String question;
+  final MedBotThemeTokens tokens;
+  final int index;
+  final VoidCallback onTap;
+
+  const _SuggestedQuestionCard({
+    super.key,
+    required this.icon,
+    required this.question,
+    required this.tokens,
+    required this.index,
+    required this.onTap,
+  });
+
+  @override
+  State<_SuggestedQuestionCard> createState() => _SuggestedQuestionCardState();
+}
+
+class _SuggestedQuestionCardState extends State<_SuggestedQuestionCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entranceController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
+  bool _isPressed = false;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    );
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.12),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    ));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      // Accessing inherited MediaQuery safely inside didChangeDependencies
+      if (MediaQuery.of(context).disableAnimations) {
+        _entranceController.value = 1.0;
+      } else {
+        Future.delayed(Duration(milliseconds: widget.index * 100), () {
+          if (mounted) {
+            _entranceController.forward();
+          }
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = widget.tokens;
+
+    Widget card = Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: tokens.assistantBubble,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tokens.cardBorder, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: tokens.tealAccent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              widget.icon,
+              size: 18,
+              color: tokens.tealAccent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              widget.question,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: tokens.primaryText,
+                height: 1.35,
+              ),
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: tokens.secondaryText.withValues(alpha: 0.5),
+          ),
+        ],
+      ),
+    );
+
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) {
+            setState(() => _isPressed = false);
+            HapticFeedback.lightImpact();
+            widget.onTap();
+          },
+          onTapCancel: () => setState(() => _isPressed = false),
+          child: AnimatedScale(
+            scale: _isPressed ? 0.97 : 1.0,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            child: card,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular Send Button with theme-aware colors and smooth press feedback.
+class _SendButton extends StatefulWidget {
+  final MedBotThemeTokens tokens;
+  final VoidCallback onPressed;
+
+  const _SendButton({
+    required this.tokens,
+    required this.onPressed,
+  });
+
+  @override
+  State<_SendButton> createState() => _SendButtonState();
+}
+
+class _SendButtonState extends State<_SendButton> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapUp: (_) {
+        setState(() => _isPressed = false);
+        HapticFeedback.lightImpact();
+        widget.onPressed();
+      },
+      onTapCancel: () => setState(() => _isPressed = false),
+      child: AnimatedScale(
+        scale: _isPressed ? 0.92 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: widget.tokens.sendButton,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: widget.tokens.sendButton.withValues(alpha: 0.35),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.send_rounded,
+            color: widget.tokens.sendIcon,
+            size: 20,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle slide and fade entrance micro-animation for newly added messages.
+class _AnimatedMessageBubble extends StatefulWidget {
+  final Widget child;
+
+  const _AnimatedMessageBubble({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  State<_AnimatedMessageBubble> createState() => _AnimatedMessageBubbleState();
+}
+
+class _AnimatedMessageBubbleState extends State<_AnimatedMessageBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+
+    _fade = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.08),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    ));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      // Accessing inherited MediaQuery safely inside didChangeDependencies
+      if (MediaQuery.of(context).disableAnimations) {
+        _controller.value = 1.0;
+      } else {
+        _controller.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: widget.child,
       ),
     );
   }

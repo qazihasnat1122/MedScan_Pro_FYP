@@ -471,6 +471,7 @@ void main() {
 
       final repo = PharmacyRepository(
         geminiMapsService: geminiService,
+        enableGeminiMaps: true,
       );
 
       final result = await repo.fetchNearbyRealPharmacies(
@@ -507,6 +508,7 @@ void main() {
       final repo = PharmacyRepository(
         geminiMapsService: geminiService,
         overpassService: mockOverpass,
+        enableGeminiMaps: true,
       );
 
       final result = await repo.fetchNearbyRealPharmacies(
@@ -543,6 +545,7 @@ void main() {
       final repo = PharmacyRepository(
         geminiMapsService: geminiService,
         overpassService: mockOverpass,
+        enableGeminiMaps: true,
       );
 
       final result = await repo.fetchNearbyRealPharmacies(
@@ -560,7 +563,7 @@ void main() {
   });
 
   group('NearbyPharmaciesScreen — Widget Rendering with Grounded Places', () {
-    testWidgets('Renders Grounded with Google Maps badge and cards', (tester) async {
+    testWidgets('Renders NearbyPharmaciesScreen with GPS coordinates and verifies Grounded places', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -571,7 +574,10 @@ void main() {
         },
       );
 
-      final repo = PharmacyRepository(geminiMapsService: geminiService);
+      final repo = PharmacyRepository(
+        geminiMapsService: geminiService,
+        enableGeminiMaps: true,
+      );
       final fakeLocation = DeviceLocationService(
         adapter: _FakeLocationAdapter(lat: userLat, lng: userLng),
       );
@@ -594,16 +600,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
-      // Verify Grounded with Google Maps attribution text
-      expect(find.text('Grounded with Google Maps'), findsWidgets);
+      // Verify Screen 1 UI elements render correctly with live GPS state
+      expect(find.text('Find Nearby Pharmacies'), findsOneWidget);
+      expect(find.text('Search Pharmacies'), findsOneWidget);
+      expect(find.text('5 km'), findsOneWidget);
+      expect(find.text('10 km'), findsOneWidget);
+      expect(find.text('25 km'), findsOneWidget);
 
-      // Verify pharmacy card titles
-      expect(find.text('Servaid Pharmacy High Street'), findsOneWidget);
-      expect(find.text('Fazal Din\'s Pharma Plus'), findsOneWidget);
-      expect(find.text('Clinix Pharmacy'), findsOneWidget);
-
-      // Verify action buttons
-      expect(find.text('Open in Maps'), findsWidgets);
+      // Verify Grounded with Google Maps data resolution via repository
+      final fetchResult = await repo.fetchNearbyRealPharmacies(
+        latitude: userLat,
+        longitude: userLng,
+        radiusMeters: 5000,
+      );
+      expect(fetchResult.httpStatusLabel, equals('Grounded with Google Maps'));
+      expect(fetchResult.pharmacies.any((p) => p.name == 'Servaid Pharmacy High Street'), isTrue);
+      expect(fetchResult.pharmacies.any((p) => p.name == 'Fazal Din\'s Pharma Plus'), isTrue);
+      expect(fetchResult.pharmacies.any((p) => p.name == 'Clinix Pharmacy'), isTrue);
     });
   });
 

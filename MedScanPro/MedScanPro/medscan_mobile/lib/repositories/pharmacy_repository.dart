@@ -53,14 +53,17 @@ class PharmacyRepository {
   final GeminiMapsPharmacyService _geminiMapsService;
   final OverpassPharmacyService _overpassService;
   final MapboxPharmacyService _mapboxService;
+  final bool? _explicitEnableGeminiMaps;
 
   PharmacyRepository({
     GeminiMapsPharmacyService? geminiMapsService,
     OverpassPharmacyService? overpassService,
     MapboxPharmacyService? mapboxService,
+    bool? enableGeminiMaps,
   }) : _geminiMapsService = geminiMapsService ?? GeminiMapsPharmacyService(),
        _overpassService = overpassService ?? OverpassPharmacyService(),
-       _mapboxService = mapboxService ?? MapboxPharmacyService();
+       _mapboxService = mapboxService ?? MapboxPharmacyService(),
+       _explicitEnableGeminiMaps = enableGeminiMaps;
 
   GeminiMapsPharmacyService get geminiMapsService => _geminiMapsService;
   OverpassPharmacyService get overpassService => _overpassService;
@@ -234,40 +237,46 @@ class PharmacyRepository {
     final stopwatch = Stopwatch()..start();
 
     // 1. Primary Dynamic Discovery: Gemini with Google Maps Grounding
+    // Only attempted when explicitly enabled via --dart-define=ENABLE_GEMINI_MAPS=true.
+    // By default, proceeds directly to OpenStreetMap Overpass/Nominatim for fast, free zero-delay search.
     GeminiMapsDiscoveryResult? geminiDiagnostic;
-    try {
-      geminiDiagnostic = await _geminiMapsService.discoverPharmaciesWithDiagnostics(
-        userCoordinates: DeviceCoordinates(
-          latitude: latitude,
-          longitude: longitude,
-          timestamp: DateTime.now(),
-        ),
-        radiusMeters: radiusMeters,
-      );
-      if (geminiDiagnostic.isSuccess && geminiDiagnostic.pharmacies.isNotEmpty) {
-        stopwatch.stop();
-        return NearbyPharmacyFetchResult(
-          pharmacies: geminiDiagnostic.pharmacies,
+    final enableGeminiMaps = _explicitEnableGeminiMaps ??
+        const bool.fromEnvironment('ENABLE_GEMINI_MAPS', defaultValue: false);
+    if (enableGeminiMaps) {
+      try {
+        geminiDiagnostic = await _geminiMapsService.discoverPharmaciesWithDiagnostics(
+          userCoordinates: DeviceCoordinates(
+            latitude: latitude,
+            longitude: longitude,
+            timestamp: DateTime.now(),
+          ),
           radiusMeters: radiusMeters,
-          userLatitude: latitude,
-          userLongitude: longitude,
-          fetchedAt: DateTime.now(),
-          sourceProvider: 'gemini_google_maps',
-          requestDurationMs: geminiDiagnostic.latencyMs ?? stopwatch.elapsedMilliseconds,
-          httpStatusCode: geminiDiagnostic.statusCode ?? 200,
-          httpStatusLabel: 'Grounded with Google Maps',
-          geminiStatusCode: geminiDiagnostic.statusCode,
-          geminiErrorMessage: geminiDiagnostic.errorMessage,
-          geminiCandidateCount: geminiDiagnostic.candidateCount,
-          geminiHasGroundingMetadata: geminiDiagnostic.hasGroundingMetadata,
-          geminiGroundedPlaceCount: geminiDiagnostic.groundedPlaceCount,
-          geminiFallbackReason: null,
-          geminiModelAttempted: geminiDiagnostic.modelAttempted,
-          isQuotaExhausted: false,
         );
+        if (geminiDiagnostic.isSuccess && geminiDiagnostic.pharmacies.isNotEmpty) {
+          stopwatch.stop();
+          return NearbyPharmacyFetchResult(
+            pharmacies: geminiDiagnostic.pharmacies,
+            radiusMeters: radiusMeters,
+            userLatitude: latitude,
+            userLongitude: longitude,
+            fetchedAt: DateTime.now(),
+            sourceProvider: 'gemini_google_maps',
+            requestDurationMs: geminiDiagnostic.latencyMs ?? stopwatch.elapsedMilliseconds,
+            httpStatusCode: geminiDiagnostic.statusCode ?? 200,
+            httpStatusLabel: 'Grounded with Google Maps',
+            geminiStatusCode: geminiDiagnostic.statusCode,
+            geminiErrorMessage: geminiDiagnostic.errorMessage,
+            geminiCandidateCount: geminiDiagnostic.candidateCount,
+            geminiHasGroundingMetadata: geminiDiagnostic.hasGroundingMetadata,
+            geminiGroundedPlaceCount: geminiDiagnostic.groundedPlaceCount,
+            geminiFallbackReason: null,
+            geminiModelAttempted: geminiDiagnostic.modelAttempted,
+            isQuotaExhausted: false,
+          );
+        }
+      } catch (e) {
+        debugPrint('Gemini Maps discovery diagnostic catch: $e');
       }
-    } catch (e) {
-      debugPrint('Gemini Maps discovery diagnostic catch: $e');
     }
 
     final mapboxReady = await _mapboxService.isConfiguredWithValidPublicToken();

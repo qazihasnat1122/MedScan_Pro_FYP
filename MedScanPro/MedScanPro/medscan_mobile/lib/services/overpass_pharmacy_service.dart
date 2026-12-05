@@ -117,6 +117,12 @@ class OverpassPharmacyService {
       'https://overpass-api.de/api/interpreter';
   static const String fallbackEndpoint =
       'https://lz4.overpass-api.de/api/interpreter';
+  static const String privateCoffeeEndpoint =
+      'https://overpass.private.coffee/api/interpreter';
+  static const String kumiEndpoint =
+      'https://overpass.kumi.systems/api/interpreter';
+  static const String mailRuEndpoint =
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
   static const String nominatimEndpoint =
       'https://nominatim.openstreetmap.org/search';
 
@@ -124,9 +130,13 @@ class OverpassPharmacyService {
   static const List<String> defaultEndpoints = [
     defaultEndpoint,
     fallbackEndpoint,
+    privateCoffeeEndpoint,
+    kumiEndpoint,
+    mailRuEndpoint,
   ];
 
   static const int defaultRadiusMeters = 5000;
+  static const Duration defaultNominatimTimeout = Duration(seconds: 14);
 
   final http.Client _httpClient;
   final List<String> endpoints;
@@ -134,6 +144,7 @@ class OverpassPharmacyService {
   final Duration totalTimeout;
   final Duration retryBackoff;
   final Duration cacheTtl;
+  final Duration nominatimTimeout;
   final bool enableNominatimFallback;
 
   final Map<String, _CachedPharmacyEntry> _cache = {};
@@ -147,6 +158,7 @@ class OverpassPharmacyService {
     this.totalTimeout = const Duration(seconds: 28),
     this.retryBackoff = const Duration(milliseconds: 400),
     this.cacheTtl = const Duration(minutes: 10),
+    this.nominatimTimeout = defaultNominatimTimeout,
     bool? enableNominatimFallback,
   }) : _httpClient = httpClient ?? http.Client(),
        endpoints = endpoints != null && endpoints.isNotEmpty
@@ -329,7 +341,11 @@ class OverpassPharmacyService {
     final stopwatch = Stopwatch()..start();
     OverpassPharmacyException? lastException;
 
-    for (int i = 0; i < endpoints.length; i++) {
+    // Avoid unnecessarily waiting through multiple unavailable Overpass mirrors:
+    // Cap live Overpass mirror attempts to a maximum of 2 before switching to Nominatim fallback.
+    final maxOverpassAttempts = math.min(2, endpoints.length);
+
+    for (int i = 0; i < maxOverpassAttempts; i++) {
       final currentEndpoint = endpoints[i];
       final elapsed = stopwatch.elapsed;
       final remainingBudget = totalTimeout - elapsed;
@@ -338,15 +354,13 @@ class OverpassPharmacyService {
         break;
       }
 
-      // For 25km radius queries, Overpass cluster workers frequently time out.
-      // Use bounded attemptTimeout (max 7s for large radius >= 20km) so we don't block
-      // for 24s before switching to bounded Nominatim search.
+      // Bound per-attempt Overpass timeout to max 7s so attempts don't block
+      // for 24s and starve Nominatim fallback or exceed the overall search deadline.
       Duration attemptTimeout =
           remainingBudget < requestTimeout && remainingBudget > Duration.zero
           ? remainingBudget
           : requestTimeout;
-      if (radiusMeters >= 20000 &&
-          attemptTimeout > const Duration(seconds: 7)) {
+      if (attemptTimeout > const Duration(seconds: 7)) {
         attemptTimeout = const Duration(seconds: 7);
       }
 
@@ -423,7 +437,7 @@ class OverpassPharmacyService {
             (e.type == OverpassErrorType.timeout ||
                 e.type == OverpassErrorType.serverUnavailable ||
                 e.type == OverpassErrorType.networkError) &&
-            i + 1 < endpoints.length;
+            i + 1 < maxOverpassAttempts;
         if (!shouldRetry) {
           break;
         }
@@ -433,7 +447,7 @@ class OverpassPharmacyService {
           message:
               'The OpenStreetMap Overpass request timed out. The public map server may be busy — try a 5 km radius or tap Retry.',
         );
-        if (i + 1 >= endpoints.length) {
+        if (i + 1 >= maxOverpassAttempts) {
           break;
         }
       } on SocketException {
@@ -442,7 +456,7 @@ class OverpassPharmacyService {
           message:
               'Unable to reach the OpenStreetMap server. Please check your Wi-Fi or mobile data connection and tap Retry.',
         );
-        if (i + 1 >= endpoints.length) {
+        if (i + 1 >= maxOverpassAttempts) {
           break;
         }
       } on http.ClientException {
@@ -451,7 +465,7 @@ class OverpassPharmacyService {
           message:
               'A network transport error occurred while contacting the OpenStreetMap pharmacy service. Please tap Retry.',
         );
-        if (i + 1 >= endpoints.length) {
+        if (i + 1 >= maxOverpassAttempts) {
           break;
         }
       } catch (_) {
@@ -460,7 +474,7 @@ class OverpassPharmacyService {
           message:
               'Unable to reach the OpenStreetMap pharmacy service. Please check your connection and tap Retry.',
         );
-        if (i + 1 >= endpoints.length) {
+        if (i + 1 >= maxOverpassAttempts) {
           break;
         }
       }
@@ -489,8 +503,16 @@ class OverpassPharmacyService {
           statusLabel: '200 OK (Nominatim Fallback)',
           provider: 'osm_nominatim',
         );
-      } catch (_) {
-        // Rethrow original Overpass exception if Nominatim fallback also fails
+      } on OverpassPharmacyException {
+        // Truthful error handling: rethrow typed exception from Nominatim fallback
+        // so network timeouts or server 502/504 are NEVER converted to empty results.
+        rethrow;
+      } catch (e) {
+        throw OverpassPharmacyException(
+          type: OverpassErrorType.networkError,
+          message:
+              'Unable to complete OpenStreetMap Nominatim search: $e',
+        );
       }
     }
 
@@ -502,8 +524,11 @@ class OverpassPharmacyService {
         );
   }
 
-  /// Queries OpenStreetMap's bounded Nominatim API (`q=pharmacy`, `bounded=1`)
-  /// when Overpass interpreter workers are overloaded, filtering strictly to [radiusMeters].
+  /// Queries OpenStreetMap's bounded Nominatim API for pharmacies around the user coordinates
+  /// when Overpass interpreter workers are overloaded or unreachable, filtering strictly to [radiusMeters].
+  ///
+  /// Queries structured `amenity=pharmacy` first (matching OSM amenity tags directly),
+  /// falling back to free-text `q=pharmacy` if no structured results were returned.
   Future<List<PharmacyModel>> _fetchBoundedNominatimPharmacies({
     required double userLatitude,
     required double userLongitude,
@@ -528,7 +553,102 @@ class OverpassPharmacyService {
         '${rightLon.toStringAsFixed(6)},'
         '${bottomLat.toStringAsFixed(6)}';
 
-    final uri = Uri.parse(nominatimEndpoint).replace(
+    // 1. Structured search using amenity=pharmacy (primary OSM tag query)
+    final amenityUri = Uri.parse(nominatimEndpoint).replace(
+      queryParameters: {
+        'amenity': 'pharmacy',
+        'format': 'jsonv2',
+        'addressdetails': '1',
+        'extratags': '1',
+        'accept-language': 'en',
+        'limit': '50',
+        'viewbox': viewbox,
+        'bounded': '1',
+      },
+    );
+
+    http.Response amenityResponse;
+    try {
+      amenityResponse = await _httpClient
+          .get(
+            amenityUri,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'MedScanPro-FYP/1.0 (Android; Flutter)',
+            },
+          )
+          .timeout(nominatimTimeout);
+    } on TimeoutException {
+      throw const OverpassPharmacyException(
+        type: OverpassErrorType.timeout,
+        message:
+            'The OpenStreetMap Nominatim request timed out. The public map server may be busy — please tap Retry.',
+      );
+    } on SocketException {
+      throw const OverpassPharmacyException(
+        type: OverpassErrorType.offline,
+        message:
+            'Unable to reach OpenStreetMap Nominatim. Please check your Wi-Fi or mobile data connection and tap Retry.',
+      );
+    } on http.ClientException catch (e) {
+      throw OverpassPharmacyException(
+        type: OverpassErrorType.networkError,
+        message:
+            'A network error occurred contacting OpenStreetMap Nominatim: ${e.message}',
+      );
+    } catch (e) {
+      if (e is OverpassPharmacyException) rethrow;
+      throw OverpassPharmacyException(
+        type: OverpassErrorType.networkError,
+        message: 'Unable to reach the OpenStreetMap Nominatim service: $e',
+      );
+    }
+
+    if (amenityResponse.statusCode == 429) {
+      throw const OverpassPharmacyException(
+        type: OverpassErrorType.rateLimited,
+        statusCode: 429,
+        message:
+            'The OpenStreetMap Nominatim service is temporarily rate-limiting requests (HTTP 429). Please wait a few seconds and tap Retry.',
+      );
+    }
+
+    if (amenityResponse.statusCode == 502 ||
+        amenityResponse.statusCode == 503 ||
+        amenityResponse.statusCode == 504 ||
+        amenityResponse.statusCode >= 500) {
+      throw OverpassPharmacyException(
+        type: OverpassErrorType.serverUnavailable,
+        statusCode: amenityResponse.statusCode,
+        message:
+            'OpenStreetMap Nominatim server is temporarily unavailable (HTTP ${amenityResponse.statusCode}). Please tap Retry in a few seconds.',
+      );
+    }
+
+    if (amenityResponse.statusCode < 200 || amenityResponse.statusCode >= 300) {
+      throw OverpassPharmacyException(
+        type: OverpassErrorType.serverUnavailable,
+        statusCode: amenityResponse.statusCode,
+        message:
+            'OpenStreetMap Nominatim returned an unexpected status (HTTP ${amenityResponse.statusCode}).',
+      );
+    }
+
+    final results = parseNominatimResponseBody(
+      amenityResponse.body,
+      userLatitude: userLatitude,
+      userLongitude: userLongitude,
+      maxRadiusMeters: radiusMeters,
+    );
+
+    // If structured search returned pharmacies, return them immediately
+    if (results.isNotEmpty) {
+      return results;
+    }
+
+    // 2. Structured query returned 0 results (HTTP 200 with empty array).
+    // Attempt free-text q=pharmacy within the bounded viewbox to capture un-tagged or differently tagged pharmacies.
+    final textUri = Uri.parse(nominatimEndpoint).replace(
       queryParameters: {
         'q': 'pharmacy',
         'format': 'jsonv2',
@@ -541,31 +661,38 @@ class OverpassPharmacyService {
       },
     );
 
-    final response = await _httpClient
-        .get(
-          uri,
-          headers: const {
-            'Accept': 'application/json',
-            'User-Agent': 'MedScanPro-FYP/1.0 (Android; Flutter)',
-          },
-        )
-        .timeout(const Duration(seconds: 10));
+    try {
+      final textResponse = await _httpClient
+          .get(
+            textUri,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'MedScanPro-FYP/1.0 (Android; Flutter)',
+            },
+          )
+          .timeout(nominatimTimeout);
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw OverpassPharmacyException(
-        type: OverpassErrorType.serverUnavailable,
-        statusCode: response.statusCode,
-        message:
-            'OpenStreetMap Nominatim fallback returned HTTP ${response.statusCode}.',
-      );
+      if (textResponse.statusCode >= 200 && textResponse.statusCode < 300) {
+        final textResults = parseNominatimResponseBody(
+          textResponse.body,
+          userLatitude: userLatitude,
+          userLongitude: userLongitude,
+          maxRadiusMeters: radiusMeters,
+        );
+        if (textResults.isNotEmpty) {
+          return textResults;
+        }
+      }
+    } on TimeoutException {
+      // Structured amenity query already proved 200 OK with 0 mapped pharmacies;
+      // return the verified zero results rather than failing a successful structured check.
+      return results;
+    } catch (_) {
+      // Free-text query failure does not invalidate the successful 200 OK zero-result from structured search
+      return results;
     }
 
-    return parseNominatimResponseBody(
-      response.body,
-      userLatitude: userLatitude,
-      userLongitude: userLongitude,
-      maxRadiusMeters: radiusMeters,
-    );
+    return results;
   }
 
   /// Parses OpenStreetMap Nominatim `jsonv2` pharmacy results, filtering strictly

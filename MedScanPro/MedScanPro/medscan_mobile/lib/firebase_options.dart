@@ -2,7 +2,7 @@
 // ignore_for_file: type=lint
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show defaultTargetPlatform, kDebugMode, kIsWeb, TargetPlatform;
 
 /// Default [FirebaseOptions] for use with your Firebase apps.
 ///
@@ -15,6 +15,15 @@ import 'package:flutter/foundation.dart'
 /// );
 /// ```
 class DefaultFirebaseOptions {
+  static const String _envProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: '');
+  static const bool _useEmulator = bool.fromEnvironment('USE_FIREBASE_EMULATOR', defaultValue: false);
+
+  static String get _effectiveProjectId {
+    if (_envProjectId.isNotEmpty) return _envProjectId;
+    if (_useEmulator || kDebugMode) return 'demo-medscan-local';
+    return 'medscan-bed48';
+  }
+
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
       return web;
@@ -49,22 +58,36 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBI3i0Lb-02MNFjPgxv7GWy5hJRsbTwmXw',
-    appId: '1:589982574266:web:51995ff906d472fbb14483',
-    messagingSenderId: '589982574266',
-    projectId: 'medscan-bed48',
-    authDomain: 'medscan-bed48.firebaseapp.com',
-    databaseURL: 'https://medscan-bed48-default-rtdb.firebaseio.com',
-    storageBucket: 'medscan-bed48.firebasestorage.app',
-  );
+  static FirebaseOptions get web {
+    final projectId = _effectiveProjectId;
+    final isLocal = projectId == 'demo-medscan-local';
 
-  static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDLDrZG5l2BgyaVl05N5S5p3A-1VNfVzQ4',
-    appId: '1:589982574266:android:f0f212f62b522a32b14483',
-    messagingSenderId: '589982574266',
-    projectId: 'medscan-bed48',
-    databaseURL: 'https://medscan-bed48-default-rtdb.firebaseio.com',
-    storageBucket: 'medscan-bed48.firebasestorage.app',
-  );
+    return FirebaseOptions(
+      apiKey: isLocal ? 'fake-api-key' : 'AIzaSyBI3i0Lb-02MNFjPgxv7GWy5hJRsbTwmXw',
+      appId: isLocal
+          ? '1:100000000000:web:51995ff906d472fbb14483'
+          : '1:589982574266:web:51995ff906d472fbb14483',
+      messagingSenderId: isLocal ? '100000000000' : '589982574266',
+      projectId: projectId,
+      authDomain: '$projectId.firebaseapp.com',
+      databaseURL: 'https://$projectId-default-rtdb.firebaseio.com',
+      storageBucket: '$projectId.firebasestorage.app',
+    );
+  }
+
+  static FirebaseOptions get android {
+    final projectId = _effectiveProjectId;
+    final isLocal = projectId == 'demo-medscan-local';
+
+    return FirebaseOptions(
+      apiKey: isLocal ? 'fake-api-key' : 'AIzaSyDLDrZG5l2BgyaVl05N5S5p3A-1VNfVzQ4',
+      appId: isLocal
+          ? '1:100000000000:android:f0f212f62b522a32b14483'
+          : '1:589982574266:android:f0f212f62b522a32b14483',
+      messagingSenderId: isLocal ? '100000000000' : '589982574266',
+      projectId: projectId,
+      databaseURL: 'https://$projectId-default-rtdb.firebaseio.com',
+      storageBucket: '$projectId.firebasestorage.app',
+    );
+  }
 }

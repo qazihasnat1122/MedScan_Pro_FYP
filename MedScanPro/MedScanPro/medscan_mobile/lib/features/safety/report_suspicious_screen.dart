@@ -6,6 +6,7 @@ import '../../providers/safety_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/storage_providers.dart';
 import '../../models/suspicious_report_model.dart';
+import '../../providers/app_settings_providers.dart';
 import '../../shared/widgets/primary_button.dart';
 
 class ReportSuspiciousScreen extends ConsumerStatefulWidget {
@@ -47,19 +48,21 @@ class _ReportSuspiciousScreenState
     final reason = _reasonController.text.trim();
 
     if (medName.isEmpty || reason.isEmpty) {
+      final strings = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter medicine name and reason for suspicion.'),
+        SnackBar(
+          content: Text(strings.enterMedicineAndReason),
         ),
       );
       return;
     }
 
+    final strings = ref.read(appStringsProvider);
     final user = ref.read(authStateProvider).value;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please sign in to submit a safety report.'),
+        SnackBar(
+          content: Text(strings.signInToSubmitReport),
         ),
       );
       return;
@@ -93,9 +96,9 @@ class _ReportSuspiciousScreenState
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Suspicious medicine report submitted successfully.'),
-            backgroundColor: Color(0xFF087F8C),
+          SnackBar(
+            content: Text(strings.suspiciousMedReportSubmitted),
+            backgroundColor: const Color(0xFF087F8C),
           ),
         );
         context.pop();
@@ -104,7 +107,7 @@ class _ReportSuspiciousScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Submission error: $e'),
+            content: Text(strings.submissionError(e)),
             backgroundColor: Colors.red,
           ),
         );
@@ -116,11 +119,12 @@ class _ReportSuspiciousScreenState
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF087F8C);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Report Medicine'),
+        title: Text(strings.reportMedicine),
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         elevation: 0,
@@ -153,39 +157,38 @@ class _ReportSuspiciousScreenState
             const SizedBox(height: 20),
             TextField(
               controller: _medController,
-              decoration: const InputDecoration(
-                labelText: 'Medicine Name *',
+              decoration: InputDecoration(
+                labelText: strings.medicineNameLabel,
                 hintText: 'e.g. Panadol 500mg',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _batchController,
-              decoration: const InputDecoration(
-                labelText: 'Batch Number',
-                hintText: 'e.g. B12345',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.batchNumber,
+                hintText: strings.batchNumberHint,
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _reasonController,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Reason for Suspicion *',
-                hintText:
-                    'e.g. Packaging texture looks faded, spelling mistakes, capsule broken...',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.reasonSuspicion,
+                hintText: strings.reasonSuspicionHint,
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _purchaseController,
-              decoration: const InputDecoration(
-                labelText: 'Where did you buy it?',
-                hintText: 'Pharmacy name, city, or online store',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.isUrdu ? 'آپ نے یہ کہاں سے خریدی؟' : 'Where did you buy it?',
+                hintText: strings.isUrdu ? 'فارمیسی کا نام، شہر یا آن لائن اسٹور' : 'Pharmacy name, city, or online store',
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 20),
@@ -195,7 +198,7 @@ class _ReportSuspiciousScreenState
                   child: OutlinedButton.icon(
                     onPressed: () => _pickPhoto(source: ImageSource.camera),
                     icon: const Icon(Icons.camera_alt),
-                    label: const Text('Take Photo'),
+                    label: Text(strings.isUrdu ? 'تصویر بنائیں' : 'Take Photo'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: primaryTeal,
                       side: const BorderSide(color: primaryTeal),
@@ -208,7 +211,7 @@ class _ReportSuspiciousScreenState
                   child: OutlinedButton.icon(
                     onPressed: () => _pickPhoto(source: ImageSource.gallery),
                     icon: const Icon(Icons.photo_library),
-                    label: const Text('Add Gallery'),
+                    label: Text(strings.isUrdu ? 'گیلری سے شامل کریں' : 'Add Gallery'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: primaryTeal,
                       side: const BorderSide(color: primaryTeal),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/theme.dart';
+import '../localization/app_strings.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/medicines/my_medicines_screen.dart';
 import '../../features/medicines/add_medicine_screen.dart';
@@ -28,10 +29,28 @@ import '../../services/prescription_parser.dart';
 import '../../features/chat/ai_chat_screen.dart';
 import '../../providers/app_settings_providers.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../models/medicine_model.dart';
 import '../../features/medicines/same_salt_finder_screen.dart';
+import '../../features/medicines/interaction_checker_screen.dart';
 import '../../features/scan/price_check_screen.dart';
 import '../../features/pharmacies/nearby_pharmacies_screen.dart';
+import '../../features/home/widgets/medscan_dashboard_header.dart';
+import '../../features/pharmacies/pharmacy_map_experience_screen.dart';
+import '../../features/splash/splash_screen.dart';
 import '../../shared/widgets/app_drawer.dart';
+
+class SplashNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void complete() {
+    state = true;
+  }
+}
+
+final splashCompletedProvider = NotifierProvider<SplashNotifier, bool>(() {
+  return SplashNotifier();
+});
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorKey =
@@ -48,35 +67,55 @@ class RouterNotifier extends ChangeNotifier {
       hasSeenOnboardingProvider,
       (prev, next) => notifyListeners(),
     );
+    _ref.listen<bool>(
+      splashCompletedProvider,
+      (prev, next) => notifyListeners(),
+    );
   }
 
   String? redirect(BuildContext context, GoRouterState state) {
     final authState = _ref.read(authStateProvider);
     final onboardingState = _ref.read(hasSeenOnboardingProvider);
+    final isSplashCompleted = _ref.read(splashCompletedProvider);
     final currentLoc = state.matchedLocation;
 
-    // Wait for both Firebase auth AND onboarding prefs to resolve
-    if (authState.isLoading || onboardingState.isLoading) return null;
+    // 1. While splash screen branding is active, remain on /splash
+    if (!isSplashCompleted) {
+      return currentLoc == '/splash' ? null : '/splash';
+    }
+
+    // 2. Wait for both Firebase auth AND onboarding prefs to resolve before leaving /splash
+    if (authState.isLoading || onboardingState.isLoading) {
+      return currentLoc == '/splash' ? null : '/splash';
+    }
 
     final isAuth = authState.value != null;
     final hasSeenOnboarding = onboardingState.value ?? false;
 
-    // 1. Allow user to view onboarding freely without being bounced
+    // 3. Once splash branding is completed, smoothly transition to target
+    if (currentLoc == '/splash') {
+      if (!hasSeenOnboarding && !isAuth) return '/onboarding';
+      if (!isAuth) return '/auth';
+      return '/';
+    }
+
+    // 4. Normal route protection
+    // Allow user to view onboarding freely without being bounced
     if (currentLoc == '/onboarding') {
       return null;
     }
 
-    // 2. Unauthenticated first-time visitors go to onboarding
+    // Unauthenticated first-time visitors go to onboarding
     if (!hasSeenOnboarding && !isAuth) {
       return '/onboarding';
     }
 
-    // 3. Unauthenticated users must be on /auth
+    // Unauthenticated users must be on /auth
     if (!isAuth) {
       return currentLoc == '/auth' ? null : '/auth';
     }
 
-    // 4. Authenticated users on /auth or onboarding go to home
+    // Authenticated users on /auth or onboarding go to home
     if (isAuth && (currentLoc == '/auth' || currentLoc == '/onboarding')) {
       return '/';
     }
@@ -95,13 +134,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
     refreshListenable: notifier,
-    initialLocation: '/',
+    initialLocation: '/splash',
     redirect: notifier.redirect,
     errorBuilder: (context, state) {
       debugPrint('GoRouter fallback route for error: ${state.error}');
       return const AuthScreen();
     },
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
@@ -196,12 +239,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SameSaltFinderScreen(),
       ),
       GoRoute(
+        path: '/interaction-checker',
+        builder: (context, state) {
+          final extra = state.extra as List<MedicineModel>?;
+          return InteractionCheckerScreen(initialMedicines: extra);
+        },
+      ),
+      GoRoute(
         path: '/price-check',
-        builder: (context, state) => const PriceCheckScreen(),
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final medName = extra?['medicineName'] as String? ??
+              state.uri.queryParameters['medicineName'];
+          final refPrice = (extra?['referencePrice'] as num?)?.toDouble() ??
+              double.tryParse(state.uri.queryParameters['referencePrice'] ?? '');
+          return PriceCheckScreen(
+            medicineName: medName,
+            referencePrice: refPrice,
+          );
+        },
       ),
       GoRoute(
         path: '/pharmacies',
         builder: (context, state) => const NearbyPharmaciesScreen(),
+        routes: [
+          GoRoute(
+            path: 'map',
+            builder: (context, state) {
+              final extra = state.extra as Map<String, dynamic>?;
+              final lat = extra?['latitude'] as double? ?? 33.6844;
+              final lon = extra?['longitude'] as double? ?? 73.0479;
+              final radius = extra?['radiusMeters'] as int? ?? 10000;
+              return PharmacyMapExperienceScreen(
+                latitude: lat,
+                longitude: lon,
+                initialRadiusMeters: radius,
+              );
+            },
+          ),
+        ],
       ),
       ShellRoute(
         navigatorKey: _shellNavigatorKey,
@@ -247,121 +323,16 @@ class MainShell extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       drawer: const AppDrawer(),
-      appBar: AppBar(
-        backgroundColor: isDark ? AppColors.darkCard : Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        titleSpacing: 0,
-        leading: Builder(
-          builder: (ctx) => IconButton(
-            icon: const Icon(Icons.menu_rounded),
-            tooltip: 'Menu',
-            onPressed: () => Scaffold.of(ctx).openDrawer(),
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1.0),
-          child: Container(color: borderColor, height: 1.0),
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: activeColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                Icons.medical_services_outlined,
-                color: activeColor,
-                size: 20,
-              ),
+      appBar: idx == 0
+          ? const MedScanDashboardHeader()
+          : _buildStandardAppBar(
+              context,
+              ref,
+              isDark,
+              strings,
+              activeColor,
+              borderColor,
             ),
-            const SizedBox(width: 10),
-            RichText(
-              text: TextSpan(
-                text: 'MedScan ',
-                style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                  letterSpacing: -0.3,
-                ),
-                children: [
-                  TextSpan(
-                    text: 'Pro',
-                    style: TextStyle(
-                      color: activeColor,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          // Quick Clinical AI Chat Icon
-          IconButton(
-            tooltip: strings.aiAssistant,
-            onPressed: () => GoRouter.of(context).push('/chat'),
-            icon: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0284C7).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: Color(0xFF0284C7),
-                size: 18,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          // Emergency Medical Profile / SOS Button
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: InkWell(
-              onTap: () => GoRouter.of(context).push('/emergency/profile'),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.3),
-                  ),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.emergency_outlined,
-                      color: Color(0xFFEF4444),
-                      size: 14,
-                    ),
-                    SizedBox(width: 4),
-                    Text(
-                      'SOS',
-                      style: TextStyle(
-                        color: Color(0xFFDC2626),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: child,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -463,7 +434,8 @@ class MainShell extends ConsumerWidget {
                               strings.navScan,
                               style: TextStyle(
                                 color: activeColor,
-                                fontSize: 11,
+                                fontSize: 11.5,
+                                height: 1.25,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.2,
                               ),
@@ -505,6 +477,131 @@ class MainShell extends ConsumerWidget {
         context.go('/profile');
         break;
     }
+  }
+
+  PreferredSizeWidget _buildStandardAppBar(
+    BuildContext context,
+    WidgetRef ref,
+    bool isDark,
+    AppStrings strings,
+    Color activeColor,
+    Color borderColor,
+  ) {
+    return AppBar(
+      backgroundColor: isDark ? AppColors.darkCard : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      titleSpacing: 0,
+      leading: Builder(
+        builder: (ctx) => IconButton(
+          icon: const Icon(Icons.menu_rounded),
+          tooltip: Localizations.localeOf(ctx).languageCode == 'ur' ? 'مینو' : 'Menu',
+          onPressed: () => Scaffold.of(ctx).openDrawer(),
+        ),
+      ),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1.0),
+        child: Container(color: borderColor, height: 1.0),
+      ),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: activeColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(
+              Icons.medical_services_outlined,
+              color: activeColor,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          RichText(
+            text: TextSpan(
+              text: 'MedScan ',
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                letterSpacing: -0.3,
+              ),
+              children: [
+                TextSpan(
+                  text: 'Pro',
+                  style: TextStyle(
+                    color: activeColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        // Quick Clinical AI Chat Icon
+        IconButton(
+          tooltip: strings.aiAssistant,
+          onPressed: () => GoRouter.of(context).push('/chat'),
+          icon: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0284C7).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: const Icon(
+              Icons.chat_bubble_outline_rounded,
+              color: Color(0xFF0284C7),
+              size: 18,
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        // Emergency Medical Profile / SOS Button
+        Padding(
+          padding: const EdgeInsets.only(right: 14),
+          child: InkWell(
+            onTap: () => GoRouter.of(context).push('/emergency/profile'),
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+                ),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.emergency_outlined,
+                    color: Color(0xFFEF4444),
+                    size: 14,
+                  ),
+                  SizedBox(width: 4),
+                  Text(
+                    'SOS',
+                    style: TextStyle(
+                      color: Color(0xFFDC2626),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -570,7 +667,8 @@ class _NavBarItem extends StatelessWidget {
               label,
               style: TextStyle(
                 color: color,
-                fontSize: 11,
+                fontSize: 12.0,
+                height: 1.25,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
             ),

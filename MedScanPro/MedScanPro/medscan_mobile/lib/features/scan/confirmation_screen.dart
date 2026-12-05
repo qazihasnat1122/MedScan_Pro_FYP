@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/scan_providers.dart';
 import '../../shared/widgets/primary_button.dart';
+import '../../providers/app_settings_providers.dart';
 
 // ---------------------------------------------------------------------------
 // ConfirmationScreen — Gap 1 Implementation
@@ -192,11 +193,11 @@ class _ConfirmationScreenState extends ConsumerState<ConfirmationScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(ref.read(appStringsProvider).cancel),
             ),
             ElevatedButton.icon(
               icon: const Icon(Icons.check_rounded, size: 16),
-              label: const Text('Confirm Value'),
+              label: Text(ref.read(appStringsProvider).confirmValue),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF00897B),
                 foregroundColor: Colors.white,

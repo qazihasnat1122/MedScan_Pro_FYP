@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/scan_providers.dart';
 import '../../models/medicine_model.dart';
 import '../../shared/widgets/primary_button.dart';
+import '../../providers/app_settings_providers.dart';
 
 class PriceCheckScreen extends ConsumerStatefulWidget {
   final String? medicineName;
@@ -20,6 +22,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
 
   MedicineModel? _selectedMedicine;
   bool _isSearching = false;
+  bool _hasSearched = false;
+  int _searchRequestId = 0;
+  Timer? _debounceTimer;
   List<MedicineModel> _searchResults = [];
   _PriceAnalysis? _analysis;
 
@@ -40,45 +45,105 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
         _printedPriceCtrl.text = numOnly;
       }
       _searchMedicine(scanData.extractedName);
-    } else {
-      _medicineCtrl.text = 'Panadol 500mg';
-      _searchMedicine('Panadol 500mg');
     }
   }
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _medicineCtrl.dispose();
     _printedPriceCtrl.dispose();
     _chargedPriceCtrl.dispose();
     super.dispose();
   }
 
+  String _formatPrice(double price) {
+    if (price <= 0) return '';
+    return price % 1 == 0 ? price.toStringAsFixed(0) : price.toStringAsFixed(2);
+  }
+
+  void _onSearchChanged(String val) {
+    final clean = val.trim();
+    if (_selectedMedicine != null &&
+        clean.toLowerCase() != _selectedMedicine!.medicineName.toLowerCase() &&
+        clean.toLowerCase() != _selectedMedicine!.brandName.toLowerCase()) {
+      setState(() {
+        _selectedMedicine = null;
+        _analysis = null;
+      });
+    }
+
+    _debounceTimer?.cancel();
+    if (clean.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _hasSearched = false;
+        _isSearching = false;
+        _selectedMedicine = null;
+        _analysis = null;
+      });
+      return;
+    }
+
+    _debounceTimer = Timer(const Duration(milliseconds: 350), () {
+      _searchMedicine(clean);
+    });
+  }
+
   Future<void> _searchMedicine(String query) async {
     final clean = query.trim();
     if (clean.isEmpty) return;
 
-    setState(() => _isSearching = true);
+    final currentRequestId = ++_searchRequestId;
+    setState(() {
+      _isSearching = true;
+      _hasSearched = true;
+    });
+
     try {
       final repo = ref.read(medicineLookupProvider);
       final list = await repo.searchMedicines(clean);
-      if (mounted) {
-        setState(() {
-          _searchResults = list;
-          _isSearching = false;
-          if (list.isNotEmpty && _selectedMedicine == null) {
-            _selectedMedicine = list.first;
-            if (_printedPriceCtrl.text.isEmpty &&
-                list.first.referencePrice > 0) {
-              _printedPriceCtrl.text = list.first.referencePrice
-                  .toStringAsFixed(0);
+
+      if (!mounted || currentRequestId != _searchRequestId) {
+        return; // Stale async response discarded
+      }
+
+      setState(() {
+        _searchResults = list;
+        _isSearching = false;
+
+        if (list.isNotEmpty) {
+          // Find the best match: prefer exact brand or exact medicine name match
+          MedicineModel bestMatch = list.first;
+          final cleanLower = clean.toLowerCase();
+          for (final m in list) {
+            if (m.brandName.toLowerCase() == cleanLower ||
+                m.medicineName.toLowerCase() == cleanLower) {
+              bestMatch = m;
+              break;
             }
           }
-        });
-      }
+          _selectedMedicine = bestMatch;
+          _printedPriceCtrl.text = _formatPrice(bestMatch.referencePrice);
+        } else {
+          _selectedMedicine = null;
+          _analysis = null;
+        }
+      });
     } catch (_) {
-      if (mounted) setState(() => _isSearching = false);
+      if (mounted && currentRequestId == _searchRequestId) {
+        setState(() => _isSearching = false);
+      }
     }
+  }
+
+  void _selectCandidate(MedicineModel m) {
+    setState(() {
+      _selectedMedicine = m;
+      _medicineCtrl.text = m.medicineName;
+      _printedPriceCtrl.text = _formatPrice(m.referencePrice);
+      _analysis = null;
+    });
   }
 
   void _calculatePrice() {
@@ -86,9 +151,10 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
     final printed = double.tryParse(_printedPriceCtrl.text.trim());
 
     if (charged == null) {
+      final strings = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter the price charged by the pharmacy.'),
+        SnackBar(
+          content: Text(strings.enterPriceChargedPharmacy),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -105,9 +171,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
       setState(() {
         _analysis = _PriceAnalysis(
           status: _PriceStatus.noReference,
-          headline: 'No Official Reference Price Available',
+          headline: 'No Catalog Reference Price Available',
           explanation:
-              'No validated DRAP retail price was found in the database. Without reliable reference data, an overcharge assessment cannot be computed.',
+              'No reference price was found in the local catalog. Without reference data, a price variance assessment cannot be computed.',
           referencePrice: 0,
           chargedPrice: charged,
           difference: 0,
@@ -127,7 +193,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
           status: _PriceStatus.overcharged,
           headline: 'Potential Overcharge Indicated',
           explanation:
-              'Charged amount exceeds the official maximum retail reference price (MRP) by Rs. ${diff.toStringAsFixed(1)} (+${percent.toStringAsFixed(1)}%).',
+              'Charged amount exceeds catalog reference price by Rs. ${diff.toStringAsFixed(2)} (+${percent.toStringAsFixed(1)}%).',
           referencePrice: refPrice,
           chargedPrice: charged,
           difference: diff,
@@ -141,7 +207,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
           status: _PriceStatus.suspiciouslyLow,
           headline: 'Unusually Low Price Detected',
           explanation:
-              'Charged amount is significantly below reference price (-${(-percent).toStringAsFixed(1)}%). Verify seller legitimacy and check for expired stock.',
+              'Charged amount is significantly below catalog reference price (-${(-percent).toStringAsFixed(1)}%). Verify seller legitimacy and check for expired stock.',
           referencePrice: refPrice,
           chargedPrice: charged,
           difference: diff,
@@ -155,7 +221,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
           status: _PriceStatus.compliant,
           headline: 'Compliant Price Range',
           explanation:
-              'Charged price aligns with the official published Maximum Retail Price (MRP).',
+              'Charged price aligns with the catalog reference price.',
           referencePrice: refPrice,
           chargedPrice: charged,
           difference: diff,
@@ -167,6 +233,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF00897B);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
@@ -183,9 +250,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
-          'Price Check & MRP Audit',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        title: Text(
+          strings.isUrdu ? 'قیمت کی جانچ اور سرکاری نرخ' : 'Price Check & MRP Audit',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
         elevation: 0,
       ),
@@ -197,7 +264,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Medicine Card
+                // 1. Medicine Search & Selection Card
                 Container(
                   decoration: BoxDecoration(
                     color: cardBg,
@@ -220,8 +287,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _medicineCtrl,
+                        onChanged: _onSearchChanged,
                         decoration: InputDecoration(
-                          hintText: 'Enter brand or product name...',
+                          hintText: strings.enterBrandOrProductName,
                           prefixIcon: const Icon(
                             Icons.medication_outlined,
                             color: primaryTeal,
@@ -253,29 +321,114 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                         ),
                         onSubmitted: _searchMedicine,
                       ),
+
+                      // Matched Medicine Details Card
                       if (_selectedMedicine != null) ...[
                         const SizedBox(height: 10),
                         Container(
-                          padding: const EdgeInsets.all(10),
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: primaryTeal.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: primaryTeal.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.verified_outlined,
+                                    size: 16,
+                                    color: primaryTeal,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _selectedMedicine!.medicineName,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryTeal,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Company: ${_selectedMedicine!.companyName}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: textMuted,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Catalog Ref: Rs. ${_selectedMedicine!.referencePrice.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryTeal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_selectedMedicine!.packSize.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Pack Specification: ${_selectedMedicine!.packSize}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // No Match Found Helper Box
+                      if (!_isSearching &&
+                          _hasSearched &&
+                          _searchResults.isEmpty &&
+                          _selectedMedicine == null &&
+                          _medicineCtrl.text.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD97706).withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFD97706).withValues(alpha: 0.3),
+                            ),
                           ),
                           child: Row(
                             children: [
                               const Icon(
-                                Icons.verified_outlined,
-                                size: 16,
-                                color: primaryTeal,
+                                Icons.search_off_rounded,
+                                size: 18,
+                                color: Color(0xFFD97706),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Matched: ${_selectedMedicine!.medicineName} • Official MRP: Rs. ${_selectedMedicine!.referencePrice.toStringAsFixed(0)}',
+                                  'No matching formulation found for "${_medicineCtrl.text.trim()}". Check spelling or search by active generic salt.',
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: primaryTeal,
+                                    color: Color(0xFFD97706),
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -283,6 +436,8 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                           ),
                         ),
                       ],
+
+                      // Alternative Matches Candidate Chips
                       if (_searchResults.length > 1) ...[
                         const SizedBox(height: 10),
                         SingleChildScrollView(
@@ -293,25 +448,27 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                                   (m) => Padding(
                                     padding: const EdgeInsets.only(right: 6),
                                     child: ActionChip(
+                                      avatar: _selectedMedicine?.medicineId == m.medicineId
+                                          ? const Icon(Icons.check, size: 14, color: primaryTeal)
+                                          : null,
                                       label: Text(
-                                        m.medicineName,
-                                        style: const TextStyle(
+                                        '${m.medicineName} (Rs. ${_formatPrice(m.referencePrice)})',
+                                        style: TextStyle(
                                           fontSize: 11,
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: _selectedMedicine?.medicineId == m.medicineId
+                                              ? FontWeight.bold
+                                              : FontWeight.w600,
+                                          color: _selectedMedicine?.medicineId == m.medicineId
+                                              ? primaryTeal
+                                              : null,
                                         ),
                                       ),
-                                      backgroundColor: isDark
-                                          ? const Color(0xFF1E293B)
-                                          : const Color(0xFFF1F5F9),
-                                      onPressed: () {
-                                        setState(() {
-                                          _selectedMedicine = m;
-                                          _medicineCtrl.text = m.medicineName;
-                                          _printedPriceCtrl.text = m
-                                              .referencePrice
-                                              .toStringAsFixed(0);
-                                        });
-                                      },
+                                      backgroundColor: _selectedMedicine?.medicineId == m.medicineId
+                                          ? primaryTeal.withValues(alpha: 0.12)
+                                          : (isDark
+                                              ? const Color(0xFF1E293B)
+                                              : const Color(0xFFF1F5F9)),
+                                      onPressed: () => _selectCandidate(m),
                                     ),
                                   ),
                                 )
@@ -352,7 +509,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Printed MRP (Rs.)',
+                                  'Printed / Ref Price (Rs.)',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -362,9 +519,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: _printedPriceCtrl,
-                                  keyboardType: TextInputType.number,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                   decoration: InputDecoration(
-                                    hintText: 'e.g. 35',
+                                    hintText: 'e.g. 3.20',
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
@@ -393,9 +550,9 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                                 const SizedBox(height: 6),
                                 TextField(
                                   controller: _chargedPriceCtrl,
-                                  keyboardType: TextInputType.number,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                   decoration: InputDecoration(
-                                    hintText: 'e.g. 45',
+                                    hintText: 'e.g. 4.00',
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
@@ -463,18 +620,14 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFEF4444,
-                              ).withValues(alpha: 0.15),
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: const Color(
-                                  0xFFEF4444,
-                                ).withValues(alpha: 0.4),
+                                color: const Color(0xFFEF4444).withValues(alpha: 0.4),
                               ),
                             ),
                             child: Text(
-                              '+ Rs. ${_analysis!.difference.toStringAsFixed(1)} above MRP (+${_analysis!.percentDelta.toStringAsFixed(0)}%)',
+                              '+ Rs. ${_analysis!.difference.toStringAsFixed(2)} above Ref (+${_analysis!.percentDelta.toStringAsFixed(0)}%)',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -483,26 +636,21 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                        ] else if (_analysis!.status ==
-                            _PriceStatus.compliant) ...[
+                        ] else if (_analysis!.status == _PriceStatus.compliant) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFF10B981,
-                              ).withValues(alpha: 0.15),
+                              color: const Color(0xFF10B981).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: const Color(
-                                  0xFF10B981,
-                                ).withValues(alpha: 0.4),
+                                color: const Color(0xFF10B981).withValues(alpha: 0.4),
                               ),
                             ),
                             child: const Text(
-                              'Compliant Price • At or below official MRP',
+                              'Compliant Price • At or below reference price',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -526,14 +674,14 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Reference MRP: Rs. ${_analysis!.referencePrice.toStringAsFixed(1)}',
+                                'Catalog Ref: Rs. ${_analysis!.referencePrice.toStringAsFixed(2)}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: textMuted,
                                 ),
                               ),
                               Text(
-                                'Charged: Rs. ${_analysis!.chargedPrice.toStringAsFixed(1)}',
+                                'Charged: Rs. ${_analysis!.chargedPrice.toStringAsFixed(2)}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
@@ -549,7 +697,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                   const SizedBox(height: 16),
                 ],
 
-                // 4. Sleek 1-line Non-Definitive Legal Note
+                // 4. Academic Demo Disclaimer Note
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -572,7 +720,7 @@ class _PriceCheckScreenState extends ConsumerState<PriceCheckScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Indicative reference price based on published records — not a confirmed overcharge finding.',
+                          'Indicative reference price based on local demo catalog records — not an official DRAP statutory price determination.',
                           style: TextStyle(
                             fontSize: 11,
                             color: Color(0xFF64748B),

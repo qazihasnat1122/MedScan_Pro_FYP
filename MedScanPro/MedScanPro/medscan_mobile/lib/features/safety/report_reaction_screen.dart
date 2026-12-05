@@ -7,6 +7,7 @@ import '../../models/medicine_reaction_report_model.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/safety_providers.dart';
 import '../../shared/widgets/primary_button.dart';
+import '../../providers/app_settings_providers.dart';
 
 class ReportReactionScreen extends ConsumerStatefulWidget {
   final String? prefilledMedicineName;
@@ -101,11 +102,12 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
       return;
     }
 
+    final strings = ref.read(appStringsProvider);
     final user = ref.read(authStateProvider).value;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please sign in to submit a safety reaction report.'),
+        SnackBar(
+          content: Text(strings.signInToSubmitReactionReport),
         ),
       );
       return;
@@ -140,7 +142,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel & Call Help'),
+              child: Text(strings.cancelAndCallHelp),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -148,7 +150,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
               ),
-              child: const Text('Save Report'),
+              child: Text(strings.saveReport),
             ),
           ],
         ),
@@ -174,18 +176,20 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: const Text('Recent Report Exists'),
+            title: Text(strings.recentReportExists),
             content: Text(
-              'You already submitted an adverse reaction report for "$medName" in the last 24 hours. Would you like to submit another entry anyway?',
+              strings.isUrdu
+                  ? 'آپ نے پچھلے 24 گھنٹوں میں "$medName" کے لیے مضر ردعمل کی رپورٹ پہلے ہی جمع کروائی ہے۔ کیا آپ پھر بھی نئی رپورٹ بھیجنا چاہتے ہیں؟'
+                  : 'You already submitted an adverse reaction report for "$medName" in the last 24 hours. Would you like to submit another entry anyway?',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(strings.cancel),
               ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Submit Anyway'),
+                child: Text(strings.submitAnyway),
               ),
             ],
           ),
@@ -214,9 +218,11 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Reaction report archived as Pending Review. Consult your physician.',
+              strings.isUrdu
+                  ? 'ردعمل کی رپورٹ جائزے کے لیے محفوظ کر لی گئی ہے۔ اپنے معالج سے مشورہ کریں۔'
+                  : 'Reaction report archived as Pending Review. Consult your physician.',
             ),
             backgroundColor: AppColors.primary,
           ),
@@ -227,7 +233,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to submit report: $e')));
+        ).showSnackBar(SnackBar(content: Text(strings.failedToSubmitReport(e))));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -236,6 +242,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
     final borderColor = isDark
@@ -252,7 +259,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(title: const Text('Report a Reaction'), elevation: 0),
+      appBar: AppBar(title: Text(strings.reportReaction), elevation: 0),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -393,6 +400,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _selectedReactionType,
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
@@ -407,6 +415,8 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                           child: Text(
                             type,
                             style: const TextStyle(fontSize: 13),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
                         );
                       }).toList(),
@@ -418,90 +428,113 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isCompact = constraints.maxWidth < 320;
+                        final onsetField = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Onset Timing',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              initialValue: _selectedOnset,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
+                                ),
+                              ),
+                              items: _onsetOptions.map((opt) {
+                                return DropdownMenuItem(
+                                  value: opt,
+                                  child: Text(
+                                    opt,
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _selectedOnset = val);
+                                }
+                              },
+                            ),
+                          ],
+                        );
+
+                        final severityField = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Severity',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              initialValue: _selectedSeverity,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 12,
+                                ),
+                              ),
+                              items: _severityLevels.map((lvl) {
+                                return DropdownMenuItem(
+                                  value: lvl,
+                                  child: Text(
+                                    lvl,
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _selectedSeverity = val);
+                                }
+                              },
+                            ),
+                          ],
+                        );
+
+                        if (isCompact) {
+                          return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Onset Timing',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                  color: textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
-                                initialValue: _selectedOnset,
-                                decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                items: _onsetOptions.map((opt) {
-                                  return DropdownMenuItem(
-                                    value: opt,
-                                    child: Text(
-                                      opt,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() => _selectedOnset = val);
-                                  }
-                                },
-                              ),
+                              onsetField,
+                              const SizedBox(height: 14),
+                              severityField,
                             ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Severity',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                  color: textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
-                                initialValue: _selectedSeverity,
-                                decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                items: _severityLevels.map((lvl) {
-                                  return DropdownMenuItem(
-                                    value: lvl,
-                                    child: Text(
-                                      lvl,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() => _selectedSeverity = val);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                          );
+                        }
+
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: onsetField),
+                            const SizedBox(width: 12),
+                            Expanded(child: severityField),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
 
@@ -530,12 +563,16 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Supporting Photos (Optional)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: textPrimary,
+                        Expanded(
+                          child: Text(
+                            'Supporting Photos (Optional)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
                         ),
                         Row(
@@ -599,17 +636,20 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                     const SizedBox(height: 14),
 
                     // Mandatory Consent Checkbox
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _consentGiven,
-                      onChanged: (val) {
-                        setState(() => _consentGiven = val ?? false);
-                      },
-                      title: Text(
-                        'I consent to sharing this adverse reaction data for private safety auditing. I understand this report is unverified and does not replace medical advice.',
-                        style: TextStyle(fontSize: 12, color: textPrimary),
+                    Material(
+                      color: Colors.transparent,
+                      child: CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _consentGiven,
+                        onChanged: (val) {
+                          setState(() => _consentGiven = val ?? false);
+                        },
+                        title: Text(
+                          'I consent to sharing this adverse reaction data for private safety auditing. I understand this report is unverified and does not replace medical advice.',
+                          style: TextStyle(fontSize: 12, color: textPrimary),
+                        ),
+                        controlAffinity: ListTileControlAffinity.leading,
                       ),
-                      controlAffinity: ListTileControlAffinity.leading,
                     ),
                     const SizedBox(height: 16),
 
@@ -723,20 +763,22 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                               color: Colors.redAccent,
                               size: 20,
                             ),
-                            tooltip: 'Delete Report',
+                            tooltip: strings.delete,
                             onPressed: () async {
                               final confirm = await showDialog<bool>(
                                 context: context,
                                 builder: (ctx) => AlertDialog(
-                                  title: const Text('Delete Report?'),
-                                  content: const Text(
-                                    'Are you sure you want to delete this reaction report?',
+                                  title: Text(strings.isUrdu ? 'رپورٹ حذف کریں؟' : 'Delete Report?'),
+                                  content: Text(
+                                    strings.isUrdu
+                                        ? 'کیا آپ واقعی اس ردعمل کی رپورٹ کو حذف کرنا چاہتے ہیں؟'
+                                        : 'Are you sure you want to delete this reaction report?',
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
                                           Navigator.pop(ctx, false),
-                                      child: const Text('Cancel'),
+                                      child: Text(strings.cancel),
                                     ),
                                     ElevatedButton(
                                       onPressed: () => Navigator.pop(ctx, true),
@@ -744,7 +786,7 @@ class _ReportReactionScreenState extends ConsumerState<ReportReactionScreen> {
                                         backgroundColor: Colors.redAccent,
                                         foregroundColor: Colors.white,
                                       ),
-                                      child: const Text('Delete'),
+                                      child: Text(strings.delete),
                                     ),
                                   ],
                                 ),

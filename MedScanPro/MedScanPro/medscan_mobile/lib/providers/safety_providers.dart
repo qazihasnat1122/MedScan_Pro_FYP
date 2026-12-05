@@ -45,21 +45,13 @@ final verificationHistoryProvider =
           .collection('verificationRecords')
           .where('userId', isEqualTo: user.uid)
           .snapshots()
-          .map(
-            (s) => s.docs
-                .map(
-                  (d) => VerificationRecordModel(
-                    id: d.id,
-                    userId: d['userId'] ?? '',
-                    medicineName: d['medicineName'] ?? '',
-                    riskLevel: d['riskLevel'] ?? 'UNKNOWN',
-                    verifiedAt: d['verifiedAt'] != null
-                        ? DateTime.parse(d['verifiedAt'])
-                        : DateTime.now(),
-                  ),
-                )
-                .toList(),
-          );
+          .map((s) {
+            final list = s.docs
+                .map((d) => VerificationRecordModel.fromMap(d.data(), d.id))
+                .toList();
+            list.sort((a, b) => b.verifiedAt.compareTo(a.verifiedAt));
+            return list;
+          });
     });
 
 // USER SUSPICIOUS PACKAGING REPORTS

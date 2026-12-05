@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:medscan_mobile/features/pharmacies/nearby_pharmacies_screen.dart';
+import 'package:medscan_mobile/features/pharmacies/pharmacy_map_experience_screen.dart';
 import 'package:medscan_mobile/providers/pharmacy_providers.dart';
 import 'package:medscan_mobile/repositories/pharmacy_repository.dart';
 import 'package:medscan_mobile/services/location_service.dart';
@@ -1000,10 +1002,8 @@ void main() {
 
   group('Phase 5 & 7 — NearbyPharmaciesScreen Widget State Tests', () {
     testWidgets(
-      'Renders loading state and transitions to populated real pharmacy list with Call button only when phone exists',
+      'Screen 1 — Renders hero illustration, acquires GPS coordinates, and shows radius selector',
       (tester) async {
-        final completer = Completer<http.Response>();
-        final client = MockClient((_) => completer.future);
         final locationAdapter = _FakeLocationAdapter(
           serviceEnabled: true,
           initialPermission: LocationPermission.whileInUse,
@@ -1015,95 +1015,44 @@ void main() {
               deviceLocationServiceProvider.overrideWithValue(
                 DeviceLocationService(adapter: locationAdapter),
               ),
-              overpassPharmacyServiceProvider.overrideWithValue(
-                OverpassPharmacyService(httpClient: client),
-              ),
             ],
             child: const MaterialApp(home: NearbyPharmaciesScreen()),
           ),
         );
 
-        // Pump post-frame callback so discovery starts and enters loading state
         await tester.pump();
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-        // Complete the HTTP request with 2 pharmacies: one with phone, one without phone/name
-        completer.complete(
-          http.Response(
-            jsonEncode({
-              'elements': [
-                {
-                  'type': 'node',
-                  'id': 11,
-                  'lat': 33.6850,
-                  'lon': 73.0480,
-                  'tags': {
-                    'amenity': 'pharmacy',
-                    'name': 'HealthFirst Chemist',
-                    'phone': '051-2824310',
-                    'addr:street': 'Blue Area',
-                  },
-                },
-                {
-                  'type': 'node',
-                  'id': 12,
-                  'lat': 33.6900,
-                  'lon': 73.0500,
-                  'tags': {'amenity': 'pharmacy'},
-                },
-              ],
-            }),
-            200,
-          ),
-        );
-
         await tester.pumpAndSettle();
 
-        expect(find.text('HealthFirst Chemist'), findsOneWidget);
-        expect(find.text('Unnamed pharmacy'), findsOneWidget);
-        // Directions appears for both pharmacies (2), Call appears ONLY for the 1 pharmacy with a phone
-        expect(find.text('Directions'), findsNWidgets(2));
-        expect(find.text('Call'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'Renders empty state with radius expansion buttons when 0 pharmacies found',
-      (tester) async {
-        final client = MockClient(
-          (_) async => http.Response(jsonEncode({'elements': []}), 200),
-        );
-        final locationAdapter = _FakeLocationAdapter(
-          serviceEnabled: true,
-          initialPermission: LocationPermission.whileInUse,
-        );
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              deviceLocationServiceProvider.overrideWithValue(
-                DeviceLocationService(adapter: locationAdapter),
-              ),
-              overpassPharmacyServiceProvider.overrideWithValue(
-                OverpassPharmacyService(httpClient: client),
-              ),
-            ],
-            child: const MaterialApp(home: NearbyPharmaciesScreen()),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
+        // Verify Hero illustration and titles matching user design
+        expect(find.text('Find Nearby Pharmacies'), findsOneWidget);
         expect(
-          find.textContaining('No Mapped Pharmacies Within 5 km'),
+          find.textContaining('Search for pharmacies and medical stores'),
           findsOneWidget,
         );
-        expect(find.text('Expand Search to 10 km'), findsOneWidget);
+
+        // Verify "Your Location" status acquired with coordinates
+        expect(find.text('Your Location'), findsOneWidget);
+        expect(find.textContaining('33.6844° N, 73.0479° E'), findsOneWidget);
+
+        // Verify "Search Radius" chips: 5 km, 10 km, 25 km
+        expect(find.text('Search Radius'), findsOneWidget);
+        expect(find.text('5 km'), findsOneWidget);
+        expect(find.text('10 km'), findsOneWidget);
+        expect(find.text('25 km'), findsOneWidget);
+
+        // Verify prominent Search Pharmacies button matching screenshot
+        expect(find.byKey(const Key('btn_find_pharmacies')), findsOneWidget);
+        expect(find.text('Search Pharmacies'), findsOneWidget);
+
+        // Test changing radius to 10 km
+        await tester.tap(find.text('10 km'));
+        await tester.pumpAndSettle();
+        expect(find.text('10 km'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'Renders location permission denied and location services disabled states',
+      'Screen 1 — Renders location services disabled and permission denied states',
       (tester) async {
         final disabledAdapter = _FakeLocationAdapter(serviceEnabled: false);
 
@@ -1125,24 +1074,19 @@ void main() {
     );
 
     testWidgets(
-      'Renders network/API error state with Retry button on Overpass failure',
+      'Screen 1 — Renders location permission denied state with Allow Location Access button',
       (tester) async {
-        final client = MockClient(
-          (_) async => http.Response('Service Unavailable', 503),
-        );
-        final locationAdapter = _FakeLocationAdapter(
+        final deniedAdapter = _FakeLocationAdapter(
           serviceEnabled: true,
-          initialPermission: LocationPermission.whileInUse,
+          initialPermission: LocationPermission.denied,
+          requestedPermission: LocationPermission.denied,
         );
 
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               deviceLocationServiceProvider.overrideWithValue(
-                DeviceLocationService(adapter: locationAdapter),
-              ),
-              overpassPharmacyServiceProvider.overrideWithValue(
-                OverpassPharmacyService(httpClient: client),
+                DeviceLocationService(adapter: deniedAdapter),
               ),
             ],
             child: const MaterialApp(home: NearbyPharmaciesScreen()),
@@ -1150,60 +1094,26 @@ void main() {
         );
 
         await tester.pumpAndSettle();
-        expect(find.text('Unable to Load Nearby Pharmacies'), findsOneWidget);
-        expect(find.text('Retry Search'), findsOneWidget);
+        expect(find.text('Location Permission Required'), findsOneWidget);
+        expect(find.text('Allow Location Access'), findsOneWidget);
       },
     );
 
-    testWidgets('Renders empty state with "Search in External Maps" button', (
-      tester,
-    ) async {
-      final client = MockClient(
-        (_) async =>
-            http.Response(jsonEncode({'version': 0.6, 'elements': []}), 200),
-      );
-      final locationAdapter = _FakeLocationAdapter(
-        serviceEnabled: true,
-        initialPermission: LocationPermission.whileInUse,
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            deviceLocationServiceProvider.overrideWithValue(
-              DeviceLocationService(adapter: locationAdapter),
-            ),
-            overpassPharmacyServiceProvider.overrideWithValue(
-              OverpassPharmacyService(httpClient: client),
-            ),
-          ],
-          child: const MaterialApp(home: NearbyPharmaciesScreen()),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-      expect(find.text('Search in External Maps'), findsOneWidget);
-    });
-
     testWidgets(
-      'Renders temporary debug diagnostic banner in debug mode with coordinates, radius, and results',
+      'Screen 1 — Tapping "Search Pharmacies" triggers direct Google Maps search at GPS coordinates',
       (tester) async {
-        final mockPayload = {
-          'version': 0.6,
-          'elements': [
-            {
-              'type': 'node',
-              'id': 7001,
-              'lat': 33.6890,
-              'lon': 73.0479,
-              'tags': {'amenity': 'pharmacy', 'name': 'Capital Chemist'},
-            },
-          ],
-        };
-
-        final client = MockClient(
-          (_) async => http.Response(jsonEncode(mockPayload), 200),
+        String? launchedUri;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('com.medscan.pro/document_picker'),
+          (MethodCall methodCall) async {
+            if (methodCall.method == 'launchExternalUri') {
+              launchedUri = methodCall.arguments['uri'] as String?;
+              return true;
+            }
+            return null;
+          },
         );
+
         final locationAdapter = _FakeLocationAdapter(
           serviceEnabled: true,
           initialPermission: LocationPermission.whileInUse,
@@ -1215,25 +1125,101 @@ void main() {
               deviceLocationServiceProvider.overrideWithValue(
                 DeviceLocationService(adapter: locationAdapter),
               ),
-              overpassPharmacyServiceProvider.overrideWithValue(
-                OverpassPharmacyService(httpClient: client),
-              ),
             ],
             child: const MaterialApp(home: NearbyPharmaciesScreen()),
           ),
         );
 
+        await tester.pump();
         await tester.pumpAndSettle();
+
+        // Ensure button is scrolled into view in SingleChildScrollView before tapping
+        await tester.ensureVisible(find.byKey(const Key('btn_find_pharmacies')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('btn_find_pharmacies')));
+        await tester.pumpAndSettle();
+
+        // Verify direct Google Maps geo URI was launched with real GPS coordinates
+        expect(launchedUri, isNotNull);
+        expect(launchedUri, equals('geo:33.684400,73.047900?q=pharmacy'));
+      },
+    );
+
+    testWidgets(
+      'Screen 2 — Displays radar visualization, selected radius, proximity note, and Google Maps button',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: PharmacyMapExperienceScreen(
+              latitude: 33.6844,
+              longitude: 73.0479,
+              initialRadiusMeters: 10000,
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        // Verify Title and GPS Coordinates
+        expect(find.text('Pharmacy Map Experience'), findsOneWidget);
+        expect(find.text('GPS Location Fix'), findsOneWidget);
+        expect(find.textContaining('33.6844° N, 73.0479° E'), findsOneWidget);
+
+        // Verify Selected Radius
+        expect(find.text('Selected Search Radius:'), findsOneWidget);
+        expect(find.text('10 km'), findsNWidgets(2)); // Badge and selector chip
+
+        // Verify Proximity Note explaining Google Maps behavior
         expect(
-          find.byKey(const Key('nearby_pharmacies_debug_diagnostic_banner')),
+          find.textContaining(
+            'Google Maps determines actual listings based on real-time business status',
+          ),
           findsOneWidget,
         );
-        expect(find.text('DEBUG DIAGNOSTIC'), findsOneWidget);
-        expect(find.text('Coords: '), findsOneWidget);
-        expect(find.text('Radius: '), findsOneWidget);
-        expect(find.text('Provider: '), findsOneWidget);
-        expect(find.text('HTTP Status: '), findsOneWidget);
-        expect(find.text('Results: '), findsOneWidget);
+
+        // Verify Prominent Action Button
+        expect(find.byKey(const Key('btn_view_in_google_maps')), findsOneWidget);
+        expect(
+          find.text('View Nearby Pharmacies in Google Maps'),
+          findsOneWidget,
+        );
+
+        // Test changing radius on Screen 2 to 25 km
+        await tester.tap(find.text('25 km'));
+        await tester.pumpAndSettle();
+        expect(find.text('25 km'), findsNWidgets(2));
+      },
+    );
+
+    testWidgets(
+      'Strict Anti-Fabrication Rule: Zero fake pharmacy pins, names, ratings, or simulated listings',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: PharmacyMapExperienceScreen(
+              latitude: 33.6844,
+              longitude: 73.0479,
+              initialRadiusMeters: 10000,
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        // Must NEVER fabricate pharmacy entities
+        expect(find.text('HealthFirst Chemist'), findsNothing);
+        expect(find.text('Capital Chemist'), findsNothing);
+        expect(find.text('D-Watson'), findsNothing);
+        expect(find.text('Shaheen Chemist'), findsNothing);
+        expect(find.textContaining('★'), findsNothing);
+        expect(find.textContaining('4.'), findsNothing);
+        expect(find.textContaining('In Stock'), findsNothing);
+        expect(find.textContaining('Out of Stock'), findsNothing);
+        expect(find.text('DEBUG DIAGNOSTIC'), findsNothing);
+        expect(
+          find.byKey(const Key('nearby_pharmacies_debug_diagnostic_banner')),
+          findsNothing,
+        );
       },
     );
 
@@ -1386,6 +1372,227 @@ void main() {
           longitude: karachiLon,
           radiusMeters: 25000,
         );
+      },
+    );
+
+    test(
+      'OverpassPharmacyService.defaultEndpoints includes resilient global Overpass mirrors',
+      () {
+        expect(OverpassPharmacyService.defaultEndpoints.length, greaterThanOrEqualTo(4));
+        expect(
+          OverpassPharmacyService.defaultEndpoints,
+          contains('https://overpass-api.de/api/interpreter'),
+        );
+        expect(
+          OverpassPharmacyService.defaultEndpoints,
+          contains('https://lz4.overpass-api.de/api/interpreter'),
+        );
+        expect(
+          OverpassPharmacyService.defaultEndpoints,
+          contains('https://overpass.private.coffee/api/interpreter'),
+        );
+      },
+    );
+
+    test(
+      'parseNominatimResponseBody extracts name from display_name when name tag is absent',
+      () {
+        final payload = [
+          {
+            'place_id': 201,
+            'osm_type': 'node',
+            'osm_id': 6001,
+            'lat': '33.6900',
+            'lon': '73.0479',
+            'category': 'amenity',
+            'type': 'pharmacy',
+            'display_name': 'Shaheen Chemist Blue Area, Islamabad, 44000, Pakistan',
+          },
+        ];
+
+        final parsed = OverpassPharmacyService.parseNominatimResponseBody(
+          jsonEncode(payload),
+          userLatitude: userLat,
+          userLongitude: userLon,
+          maxRadiusMeters: 5000,
+        );
+
+        expect(parsed.length, equals(1));
+        expect(parsed.first.name, equals('Shaheen Chemist Blue Area'));
+        expect(parsed.first.hasCoordinates, isTrue);
+        expect(parsed.first.hasDistance, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Screen 1 & Screen 2 render without RenderFlex overflow at 360dp and 393dp widths',
+      (tester) async {
+        for (final width in [360.0, 393.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1.0;
+
+          final locationAdapter = _FakeLocationAdapter(
+            serviceEnabled: true,
+            initialPermission: LocationPermission.whileInUse,
+          );
+
+          // 1. Test Screen 1
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                deviceLocationServiceProvider.overrideWithValue(
+                  DeviceLocationService(adapter: locationAdapter),
+                ),
+              ],
+              child: const MaterialApp(home: NearbyPharmaciesScreen()),
+            ),
+          );
+          await tester.pump();
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Screen 1 overflow at $width dp',
+          );
+
+          // 2. Test Screen 2 directly
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: PharmacyMapExperienceScreen(
+                latitude: 33.6844,
+                longitude: 73.0479,
+                initialRadiusMeters: 10000,
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Screen 2 overflow at $width dp',
+          );
+        }
+        tester.view.resetPhysicalSize();
+      },
+    );
+
+    test(
+      'Fix A: Nominatim timeout throws typed OverpassPharmacyException(timeout) and never converts to empty list',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.toString().contains('interpreter')) {
+            return http.Response('502 Bad Gateway', 502);
+          }
+          if (request.url.toString().contains('nominatim')) {
+            throw TimeoutException('Nominatim connection timed out');
+          }
+          return http.Response('Not found', 404);
+        });
+
+        final service = OverpassPharmacyService(
+          httpClient: client,
+          endpoints: const ['https://overpass-api.de/api/interpreter'],
+          enableNominatimFallback: true,
+          nominatimTimeout: const Duration(milliseconds: 200),
+        );
+
+        expect(
+          () => service.fetchNearbyPharmacies(
+            latitude: userLat,
+            longitude: userLon,
+            radiusMeters: 5000,
+            forceRefresh: true,
+          ),
+          throwsA(
+            isA<OverpassPharmacyException>().having(
+              (e) => e.type,
+              'errorType',
+              equals(OverpassErrorType.timeout),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'Fix A: Nominatim HTTP 502/504 throws typed OverpassPharmacyException(serverUnavailable)',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.toString().contains('interpreter')) {
+            return http.Response('502 Bad Gateway', 502);
+          }
+          if (request.url.toString().contains('nominatim')) {
+            return http.Response('504 Gateway Timeout', 504);
+          }
+          return http.Response('Not found', 404);
+        });
+
+        final service = OverpassPharmacyService(
+          httpClient: client,
+          endpoints: const ['https://overpass-api.de/api/interpreter'],
+          enableNominatimFallback: true,
+        );
+
+        expect(
+          () => service.fetchNearbyPharmacies(
+            latitude: userLat,
+            longitude: userLon,
+            radiusMeters: 5000,
+            forceRefresh: true,
+          ),
+          throwsA(
+            isA<OverpassPharmacyException>().having(
+              (e) => e.type,
+              'errorType',
+              equals(OverpassErrorType.serverUnavailable),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'Fix A: Overpass limits mirror attempts to max 2 before attempting Nominatim fallback',
+      () async {
+        int overpassAttempts = 0;
+        int nominatimAttempts = 0;
+
+        final client = MockClient((request) async {
+          if (request.url.toString().contains('interpreter')) {
+            overpassAttempts++;
+            return http.Response('502 Bad Gateway', 502);
+          }
+          if (request.url.toString().contains('nominatim')) {
+            nominatimAttempts++;
+            return http.Response(jsonEncode([]), 200);
+          }
+          return http.Response('Not found', 404);
+        });
+
+        final service = OverpassPharmacyService(
+          httpClient: client,
+          endpoints: const [
+            'https://ep1.test/api/interpreter',
+            'https://ep2.test/api/interpreter',
+            'https://ep3.test/api/interpreter',
+            'https://ep4.test/api/interpreter',
+            'https://ep5.test/api/interpreter',
+          ],
+          enableNominatimFallback: true,
+        );
+
+        final result = await service.fetchNearbyPharmacies(
+          latitude: userLat,
+          longitude: userLon,
+          radiusMeters: 5000,
+          forceRefresh: true,
+        );
+
+        expect(overpassAttempts, equals(2));
+        expect(nominatimAttempts, greaterThanOrEqualTo(1));
+        expect(result.sourceProvider, equals('osm_nominatim'));
+        expect(result.pharmacies, isEmpty);
       },
     );
   });

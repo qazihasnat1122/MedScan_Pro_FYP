@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "100000000000",
+    "firebase_url": "https://demo-medscan-local-default-rtdb.firebaseio.com",
+    "project_id": "demo-medscan-local",
+    "storage_bucket": "demo-medscan-local.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:100000000000:android:f0f212f62b522a32b14483",
+        "android_client_info": {
+          "package_name": "com.example.medscan_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "fake-api-key"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

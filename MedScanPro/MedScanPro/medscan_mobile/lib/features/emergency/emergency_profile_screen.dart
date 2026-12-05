@@ -5,6 +5,7 @@ import '../../providers/safety_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../models/emergency_profile_model.dart';
 import '../../shared/widgets/primary_button.dart';
+import '../../providers/app_settings_providers.dart';
 
 class EmergencyProfileScreen extends ConsumerStatefulWidget {
   const EmergencyProfileScreen({super.key});
@@ -132,19 +133,21 @@ class _EmergencyProfileScreenState
       ref.invalidate(emergencyProfileProvider);
 
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Emergency health profile saved successfully.'),
-            backgroundColor: Color(0xFF087F8C),
+          SnackBar(
+            content: Text(strings.emergencyProfileSaved),
+            backgroundColor: const Color(0xFF087F8C),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Saved locally. Cloud sync pending: $e'),
+            content: Text(strings.savedLocallyCloudPending(e)),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -177,6 +180,7 @@ class _EmergencyProfileScreenState
       }
     });
 
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
     final borderColor = isDark
@@ -336,7 +340,7 @@ class _EmergencyProfileScreenState
                           width: double.infinity,
                           child: ElevatedButton.icon(
                             icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-                            label: const Text('View My Emergency QR Code'),
+                            label: Text(strings.viewMyEmergencyQr),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryTeal,
                               foregroundColor: Colors.white,
@@ -366,7 +370,7 @@ class _EmergencyProfileScreenState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Personal Medical Information',
+                        strings.isUrdu ? 'ذاتی طبی معلومات' : 'Personal Medical Information',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -376,10 +380,10 @@ class _EmergencyProfileScreenState
                       const SizedBox(height: 16),
                       TextField(
                         controller: _name,
-                        decoration: const InputDecoration(
-                          labelText: 'Full Name',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: strings.fullName,
+                          prefixIcon: const Icon(Icons.person_outline),
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -388,10 +392,10 @@ class _EmergencyProfileScreenState
                           Expanded(
                             child: TextField(
                               controller: _age,
-                              decoration: const InputDecoration(
-                                labelText: 'Age',
-                                prefixIcon: Icon(Icons.cake_outlined),
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: strings.age,
+                                prefixIcon: const Icon(Icons.cake_outlined),
+                                border: const OutlineInputBorder(),
                               ),
                               keyboardType: TextInputType.number,
                             ),
@@ -400,10 +404,10 @@ class _EmergencyProfileScreenState
                           Expanded(
                             child: TextField(
                               controller: _blood,
-                              decoration: const InputDecoration(
-                                labelText: 'Blood Group (e.g. O+)',
-                                prefixIcon: Icon(Icons.bloodtype_outlined),
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: strings.bloodGroupPrompt,
+                                prefixIcon: const Icon(Icons.bloodtype_outlined),
+                                border: const OutlineInputBorder(),
                               ),
                             ),
                           ),
@@ -441,13 +445,13 @@ class _EmergencyProfileScreenState
                           Expanded(
                             child: TextField(
                               controller: _allergyInput,
-                              decoration: const InputDecoration(
-                                hintText: 'Add an allergy (e.g. Penicillin)...',
-                                contentPadding: EdgeInsets.symmetric(
+                              decoration: InputDecoration(
+                                hintText: strings.addAllergyHint,
+                                contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                   vertical: 10,
                                 ),
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                               onSubmitted: _addAllergy,
                             ),
@@ -463,7 +467,7 @@ class _EmergencyProfileScreenState
                               ),
                             ),
                             onPressed: () => _addAllergy(_allergyInput.text),
-                            child: const Text('Add'),
+                            child: Text(strings.add),
                           ),
                         ],
                       ),
@@ -576,7 +580,7 @@ class _EmergencyProfileScreenState
                             ),
                             onPressed: () =>
                                 _addCondition(_conditionInput.text),
-                            child: const Text('Add'),
+                            child: Text(strings.add),
                           ),
                         ],
                       ),
@@ -589,7 +593,7 @@ class _EmergencyProfileScreenState
                             return Chip(
                               label: Text(
                                 c,
-                                style: const TextStyle(
+                              style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12,
                                 ),
@@ -637,19 +641,19 @@ class _EmergencyProfileScreenState
 
                       TextField(
                         controller: _meds,
-                        decoration: const InputDecoration(
-                          labelText: 'Current Medications Summary',
-                          prefixIcon: Icon(Icons.medication_outlined),
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: strings.isUrdu ? 'موجودہ ادویات کا خلاصہ' : 'Current Medications Summary',
+                          prefixIcon: const Icon(Icons.medication_outlined),
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: 14),
                       TextField(
                         controller: _contact,
-                        decoration: const InputDecoration(
-                          labelText: 'Emergency Contact Number',
-                          prefixIcon: Icon(Icons.phone_outlined),
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: strings.isUrdu ? 'ایمرجنسی رابطہ نمبر' : 'Emergency Contact Number',
+                          prefixIcon: const Icon(Icons.phone_outlined),
+                          border: const OutlineInputBorder(),
                         ),
                         keyboardType: TextInputType.phone,
                       ),

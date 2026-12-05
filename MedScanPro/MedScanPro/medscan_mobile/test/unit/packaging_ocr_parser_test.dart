@@ -133,8 +133,19 @@ Store below 30C
         expect(fuzzyPanadol, isNotEmpty);
         expect(
           fuzzyPanadol.first.medicine.medicineName,
-          equals('Panadol 500mg'),
+          equals('Panadol 500mg Tablets'),
         );
+        expect(fuzzyPanadol.first.medicine.genericName, equals('Paracetamol'));
+        expect(fuzzyPanadol.first.medicine.strength, equals('500mg'));
+        expect(fuzzyPanadol.first.medicine.dosageForm, equals('Tablet'));
+
+        // Verify incorrect medicine / salt is not accepted
+        final wrongSalt = await repo.rankMedicineCandidates(
+          'Panado1',
+          genericSalt: 'Amoxicillin',
+          strength: '500mg',
+        );
+        expect(wrongSalt.where((c) => c.medicine.genericName == 'Amoxicillin'), isEmpty);
 
         // 3. URL query returns empty
         final urlQuery = await repo.rankMedicineCandidates('dawaai.com');

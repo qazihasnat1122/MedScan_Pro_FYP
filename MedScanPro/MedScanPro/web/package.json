@@ -1,0 +1,40 @@
+{
+  "name": "medscan-pro-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit",
+    "test": "npx tsx test/company_registration_lifecycle.test.mjs && npx tsx test/validation_and_roles.test.mjs && node test/mobile_contracts.test.mjs && npx tsx test/w3_company_workflows.test.mjs && npx tsx test/w4_admin_workflows.test.mjs && npx tsx test/w5_e2e_integration.test.mjs && npx tsx test/w5_security_and_resilience.test.mjs && npx tsx test/w7_emulator_integration.test.mjs && npx tsx test/step92_price_workflow_fixes.test.mjs && npx tsx test/step96_remove_admin_fallback.test.mjs && npx tsx test/step112_cross_platform_contracts.test.mjs && npx tsx test/step112_admin_reports_api.test.mjs && node test/company_login_redirect_regression.test.mjs",
+    "test:unit": "npm test",
+    "test:e2e": "node test/w7_company_medicine_workflow.test.mjs && node test/full_e2e_medicine_and_batch_lifecycle.test.mjs",
+    "audit:baseline": "npx tsx test/step85_analytics_accuracy.test.mjs && npx tsx test/step85_api_stats.test.mjs",
+    "cleanup:dry-run": "node scripts/cleanup-test-artifacts.mjs",
+    "cleanup:execute": "node scripts/cleanup-test-artifacts.mjs --execute",
+    "seed:emulator": "node scripts/seed-emulator.mjs",
+    "audit:data": "node scripts/validate-data-compatibility.mjs"
+  },
+  "dependencies": {
+    "firebase": "^10.14.1",
+    "firebase-admin": "^12.7.0",
+    "next": "14.2.18",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^20.17.6",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.6.2",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "14.2.18",
+    "postcss": "^8.5.33",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^5.6.3"
+  }
+}

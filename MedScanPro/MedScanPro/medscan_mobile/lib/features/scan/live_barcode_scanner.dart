@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:go_router/go_router.dart';
+import '../../providers/app_settings_providers.dart';
 
-class LiveBarcodeScannerScreen extends StatefulWidget {
+class LiveBarcodeScannerScreen extends ConsumerStatefulWidget {
   const LiveBarcodeScannerScreen({super.key});
 
   @override
-  State<LiveBarcodeScannerScreen> createState() =>
+  ConsumerState<LiveBarcodeScannerScreen> createState() =>
       _LiveBarcodeScannerScreenState();
 }
 
-class _LiveBarcodeScannerScreenState extends State<LiveBarcodeScannerScreen> {
+class _LiveBarcodeScannerScreenState extends ConsumerState<LiveBarcodeScannerScreen> {
   final MobileScannerController controller = MobileScannerController();
   bool _isDisposed = false;
 
@@ -23,8 +25,9 @@ class _LiveBarcodeScannerScreenState extends State<LiveBarcodeScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan Barcode')),
+      appBar: AppBar(title: Text(strings.scanBarcodeTitle)),
       body: MobileScanner(
         controller: controller,
         onDetect: (capture) {

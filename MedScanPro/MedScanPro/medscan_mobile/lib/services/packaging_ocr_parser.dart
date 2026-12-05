@@ -1288,11 +1288,22 @@ class PackagingOcrParser {
       }
       return '$month/$year';
     } else if (parts.length == 3) {
-      final month = parts[1].padLeft(2, '0');
+      // 1. Check if ISO YYYY/MM/DD (e.g., 2028-01-15 or 2028/01/15)
+      if (parts[0].length == 4) {
+        final year = parts[0];
+        final month = parts[1].padLeft(2, '0');
+        return '$month/$year';
+      }
+      // 2. Check if DD/MM/YYYY or MM/DD/YYYY
       var year = parts[2];
       if (year.length == 2) {
         year = '20$year';
       }
+      final p0 = int.tryParse(parts[0]) ?? 0;
+      final p1 = int.tryParse(parts[1]) ?? 0;
+      final month = (p0 > 12)
+          ? parts[1].padLeft(2, '0')
+          : (p1 > 12 ? parts[0].padLeft(2, '0') : parts[1].padLeft(2, '0'));
       return '$month/$year';
     }
     return rawDate;

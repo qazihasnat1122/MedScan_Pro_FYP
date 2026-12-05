@@ -2,13 +2,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/localization/app_strings.dart';
 import '../../core/theme/theme.dart';
 import '../../models/prescription_model.dart';
 import '../../models/reminder_model.dart';
 import '../../models/user_medication_model.dart';
+import '../../providers/app_settings_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/medication_providers.dart';
 import '../../providers/scan_providers.dart';
@@ -97,14 +100,15 @@ class _PrescriptionReviewScreenState
   }
 
   void _confirmItem(int index) {
+    final strings = ref.read(appStringsProvider);
     final item = _items[index];
     if (item.medicineName.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Medicine name is missing. Please edit and enter the medicine name before confirming.',
+            strings.medicineNameMissingWarning,
           ),
-          backgroundColor: Color(0xFFD97706),
+          backgroundColor: const Color(0xFFD97706),
         ),
       );
       _showEditItemDialog(item, index);
@@ -155,6 +159,7 @@ class _PrescriptionReviewScreenState
     );
     final specialCtrl = TextEditingController(text: item.specialInstructions);
 
+    final strings = ref.read(appStringsProvider);
     final updated = await showDialog<PrescriptionMedicineItem>(
       context: context,
       builder: (ctx) {
@@ -162,14 +167,14 @@ class _PrescriptionReviewScreenState
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.edit_note_rounded, color: MedScanTheme.primaryTeal),
-              SizedBox(width: 8),
+              const Icon(Icons.edit_note_rounded, color: MedScanTheme.primaryTeal),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Review & Edit Medicine',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  strings.reviewAndEditMedicine,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -183,10 +188,10 @@ class _PrescriptionReviewScreenState
                   TextField(
                     key: const Key('edit_medicine_name_field'),
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Medicine Name *',
-                      hintText: 'e.g. Paracetamol / Amoxicillin',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: strings.medicineNameAsterisk,
+                      hintText: strings.paracetamolAmoxicillinHint,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -196,10 +201,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_brand_field'),
                           controller: brandCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Brand (if legible)',
-                            hintText: 'e.g. Panadol',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.brandIfLegible,
+                            hintText: strings.panadolHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -208,10 +213,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_strength_field'),
                           controller: strengthCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Strength',
-                            hintText: 'e.g. 500mg',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.strengthLabel,
+                            hintText: strings.strength500mgHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -224,10 +229,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_dosage_field'),
                           controller: doseCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Dosage Instructions',
-                            hintText: 'e.g. 1 tablet / 5ml',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.dosageInstructionsLabel,
+                            hintText: strings.dosageTabletHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -236,10 +241,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_route_field'),
                           controller: routeCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Route / Form',
-                            hintText: 'e.g. Oral Tablet',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.routeFormLabel,
+                            hintText: strings.oralTabletHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -252,10 +257,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_frequency_field'),
                           controller: freqCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Frequency',
-                            hintText: 'e.g. Twice daily / PRN',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.frequencyLabel,
+                            hintText: strings.twiceDailyHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -264,10 +269,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_timing_field'),
                           controller: timingCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Meal Timing',
-                            hintText: 'e.g. After meal',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.mealTimingLabel,
+                            hintText: strings.afterMealHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -280,10 +285,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_duration_field'),
                           controller: durationCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Duration',
-                            hintText: 'e.g. 5 days',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.durationLabel,
+                            hintText: strings.duration5DaysHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -292,10 +297,10 @@ class _PrescriptionReviewScreenState
                         child: TextField(
                           key: const Key('edit_quantity_field'),
                           controller: quantityCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Quantity',
-                            hintText: 'e.g. 10 tablets',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: strings.quantityLabel,
+                            hintText: strings.quantity10TabletsHint,
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -305,10 +310,10 @@ class _PrescriptionReviewScreenState
                   TextField(
                     key: const Key('edit_rx_date_field'),
                     controller: rxDateCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Prescription Date',
-                      hintText: 'e.g. 2026-10-22',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: strings.prescriptionDateLabel,
+                      hintText: strings.prescriptionDateHint,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -316,10 +321,10 @@ class _PrescriptionReviewScreenState
                     key: const Key('edit_special_instructions_field'),
                     controller: specialCtrl,
                     maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Special Instructions',
-                      hintText: 'Any warnings, tapering notes, etc.',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: strings.specialInstructionsLabel,
+                      hintText: strings.specialInstructionsHint,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -329,7 +334,7 @@ class _PrescriptionReviewScreenState
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
+              child: Text(strings.cancel),
             ),
             ElevatedButton.icon(
               key: const Key('save_edited_item_button'),
@@ -338,13 +343,13 @@ class _PrescriptionReviewScreenState
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.check_rounded, size: 18),
-              label: const Text('Confirm Item'),
+              label: Text(strings.confirmItem),
               onPressed: () {
                 final medName = nameCtrl.text.trim();
                 if (medName.isEmpty) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
-                      content: Text('Medicine name cannot be empty.'),
+                    SnackBar(
+                      content: Text(strings.medicineNameCannotBeEmpty),
                     ),
                   );
                   return;
@@ -417,12 +422,13 @@ class _PrescriptionReviewScreenState
   /// Prescription History. Decoupled from optional reminder scheduling.
   Future<void> _confirmAndSaveToHistory() async {
     if (_isSavingHistory) return;
+    final strings = ref.read(appStringsProvider);
 
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Please add and confirm at least one medicine before saving.',
+            strings.pleaseAddAndConfirmOne,
           ),
         ),
       );
@@ -434,7 +440,9 @@ class _PrescriptionReviewScreenState
         SnackBar(
           backgroundColor: const Color(0xFFD97706),
           content: Text(
-            'Please review and confirm $_unconfirmedCount item(s) marked "Needs review" before saving.',
+            strings.isUrdu
+                ? 'براہ کرم محفوظ کرنے سے پہلے $_unconfirmedCount اشیاء کا جائزہ لے کر تصدیق کریں۔'
+                : 'Please review and confirm $_unconfirmedCount item(s) marked "Needs review" before saving.',
           ),
         ),
       );
@@ -443,8 +451,8 @@ class _PrescriptionReviewScreenState
 
     if (_hasSavedToHistory) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This prescription is already saved to your history.'),
+        SnackBar(
+          content: Text(strings.prescriptionAlreadySaved),
         ),
       );
       return;
@@ -459,8 +467,9 @@ class _PrescriptionReviewScreenState
     if (!mounted) return;
     if (user == null || user.uid.trim().isEmpty) {
       setState(() {
-        _saveErrorMessage =
-            'You must be signed in to save prescriptions to your history.';
+        _saveErrorMessage = strings.isUrdu
+            ? 'نسخہ ہسٹری میں محفوظ کرنے کے لیے سائن ان کرنا ضروری ہے۔'
+            : 'You must be signed in to save prescriptions to your history.';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -521,11 +530,11 @@ class _PrescriptionReviewScreenState
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          key: Key('prescription_saved_snackbar'),
-          backgroundColor: Color(0xFF087F8C),
+        SnackBar(
+          key: const Key('prescription_saved_snackbar'),
+          backgroundColor: const Color(0xFF087F8C),
           content: Text(
-            'Confirmed prescription saved to your history. You can optionally set reminders below.',
+            strings.confirmedPrescriptionSavedOptionalReminders,
           ),
         ),
       );
@@ -533,8 +542,9 @@ class _PrescriptionReviewScreenState
       if (!mounted) return;
       setState(() {
         _isSavingHistory = false;
-        _saveErrorMessage =
-            'Could not save prescription to history: $e. Your edits are still on screen — please retry.';
+        _saveErrorMessage = strings.isUrdu
+            ? 'نسخہ ہسٹری میں محفوظ نہیں ہو سکا: ${strings.formatUserError(e)}۔ آپ کی تبدیلیاں برقرار ہیں، دوبارہ کوشش کریں۔'
+            : 'Could not save prescription to history: ${strings.formatUserError(e)}. Your edits are still on screen — please retry.';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -550,12 +560,13 @@ class _PrescriptionReviewScreenState
   /// - Does NOT assume exact clock times from phrases like "twice daily"; asks user to pick times.
   /// - Does NOT automatically schedule repeating alarms for PRN / "as needed" or tapering schedules.
   Future<void> _openOptionalReminderSetup() async {
+    final strings = ref.read(appStringsProvider);
     if (_unconfirmedCount > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFFD97706),
+        SnackBar(
+          backgroundColor: const Color(0xFFD97706),
           content: Text(
-            'Please review and confirm all prescription items first.',
+            strings.pleaseReviewAndConfirmAllItems,
           ),
         ),
       );
@@ -576,6 +587,7 @@ class _PrescriptionReviewScreenState
   @override
   Widget build(BuildContext context) {
     ref.watch(authStateProvider);
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? MedScanTheme.surfaceCard : Colors.white;
     final borderColor = isDark ? MedScanTheme.border : const Color(0xFFE2E8F0);
@@ -589,9 +601,9 @@ class _PrescriptionReviewScreenState
           ? MedScanTheme.background
           : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text(
-          'Review & Confirm Prescription',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
+        title: Text(
+          strings.reviewAndConfirmPrescription,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
         ),
         elevation: 0,
         actions: [
@@ -601,7 +613,7 @@ class _PrescriptionReviewScreenState
               Icons.add_circle_outline_rounded,
               color: MedScanTheme.accentTeal,
             ),
-            tooltip: 'Add Medication Manually',
+            tooltip: strings.addMedicationManually,
             onPressed: _addNewManualItem,
           ),
         ],
@@ -616,19 +628,19 @@ class _PrescriptionReviewScreenState
               color: const Color(0xFFFEF3C7),
               border: Border(bottom: BorderSide(color: Colors.amber.shade400)),
             ),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
+                const Icon(
                   Icons.health_and_safety_outlined,
                   color: Color(0xFFB45309),
                   size: 18,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Safety Notice: AI-extracted text is NOT medically verified. Compare every field with your original prescription below before confirming.',
-                    style: TextStyle(
+                    strings.prescriptionSafetyNotice,
+                    style: const TextStyle(
                       fontSize: 11.5,
                       color: Color(0xFF78350F),
                       fontWeight: FontWeight.w600,
@@ -700,16 +712,16 @@ class _PrescriptionReviewScreenState
                     contentPadding: EdgeInsets.zero,
                     value: _storeOriginalFileInCloud,
                     activeColor: MedScanTheme.primaryTeal,
-                    title: const Text(
-                      'Save original prescription file in my private history',
-                      style: TextStyle(
+                    title: Text(
+                      strings.saveOriginalFilePrivateHistory,
+                      style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: const Text(
-                      'Uncheck if you only want to save the confirmed medicine text record.',
-                      style: TextStyle(fontSize: 11.5),
+                    subtitle: Text(
+                      strings.uncheckSaveConfirmedTextOnly,
+                      style: const TextStyle(fontSize: 11.5),
                     ),
                     onChanged: (val) {
                       if (val != null) {
@@ -757,18 +769,18 @@ class _PrescriptionReviewScreenState
                           )
                         : Icon(
                             _hasSavedToHistory
-                                ? Icons.check_circle_rounded
-                                : Icons.cloud_done_rounded,
+                                 ? Icons.check_circle_rounded
+                                 : Icons.cloud_done_rounded,
                             size: 20,
                           ),
                     label: Text(
                       _isSavingHistory
-                          ? 'Saving Confirmed Prescription...'
+                          ? (strings.isUrdu ? 'نسخہ محفوظ کیا جا رہا ہے...' : 'Saving Confirmed Prescription...')
                           : _hasSavedToHistory
-                          ? 'Saved to Prescription History'
+                          ? (strings.isUrdu ? 'نسخہ ہسٹری میں محفوظ ہو گیا' : 'Saved to Prescription History')
                           : _unconfirmedCount > 0
-                          ? 'Confirm $_unconfirmedCount Item(s) to Save History'
-                          : 'Confirm & Save to Prescription History',
+                          ? (strings.isUrdu ? 'ہسٹری محفوظ کرنے کے لیے $_unconfirmedCount اشیاء کی تصدیق کریں' : 'Confirm $_unconfirmedCount Item(s) to Save History')
+                          : (strings.isUrdu ? 'تصدیق کریں اور ہسٹری میں محفوظ کریں' : 'Confirm & Save to Prescription History'),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
@@ -795,9 +807,9 @@ class _PrescriptionReviewScreenState
                             ),
                           ),
                           icon: const Icon(Icons.alarm_add_rounded, size: 18),
-                          label: const Text(
-                            'Set Reminders (Optional)',
-                            style: TextStyle(
+                          label: Text(
+                            strings.setRemindersOptional,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
                             ),
@@ -813,7 +825,7 @@ class _PrescriptionReviewScreenState
                           key: const Key('done_go_records_button'),
                           onPressed: () => context.go('/records'),
                           icon: const Icon(Icons.history_rounded, size: 18),
-                          label: const Text('View History'),
+                          label: Text(strings.viewHistory),
                         ),
                       ],
                     ],
@@ -828,6 +840,7 @@ class _PrescriptionReviewScreenState
   }
 
   Widget _buildOriginalComparisonCard(bool isDark, Color borderColor) {
+    final strings = ref.read(appStringsProvider);
     final previews = _effectivePreviewPaths;
     final hasFilePreview =
         previews.isNotEmpty && File(previews.first).existsSync();
@@ -958,8 +971,8 @@ class _PrescriptionReviewScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Extracted Visible Text:',
+                          Text(
+                            strings.extractedVisibleText,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -1037,6 +1050,7 @@ class _PrescriptionReviewScreenState
     required Color textPrimary,
     required Color textMuted,
   }) {
+    final strings = ref.read(appStringsProvider);
     final missingFields = item.missingOrUncertainFields;
     final displayTitle = item.medicineName.trim().isNotEmpty
         ? item.medicineName
@@ -1194,53 +1208,74 @@ class _PrescriptionReviewScreenState
           ],
           const SizedBox(height: 8),
           const Divider(height: 1),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton.icon(
-                key: Key('edit_item_button_$index'),
-                onPressed: () => _showEditItemDialog(item, index),
-                icon: const Icon(
-                  Icons.edit_outlined,
-                  size: 16,
-                  color: MedScanTheme.primaryTeal,
-                ),
-                label: const Text(
-                  'Edit Fields',
-                  style: TextStyle(
-                    fontSize: 12,
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                TextButton.icon(
+                  key: Key('edit_item_button_$index'),
+                  onPressed: () => _showEditItemDialog(item, index),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    size: 15,
                     color: MedScanTheme.primaryTeal,
                   ),
+                  label: Text(
+                    strings.editFields,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: MedScanTheme.primaryTeal,
+                    ),
+                  ),
                 ),
-              ),
-              if (!item.isConfirmed)
+                if (!item.isConfirmed)
+                  TextButton.icon(
+                    key: Key('confirm_item_button_$index'),
+                    onPressed: () => _confirmItem(index),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: Color(0xFF059669),
+                    ),
+                    label: Text(
+                      strings.confirm,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF059669)),
+                    ),
+                  ),
                 TextButton.icon(
-                  key: Key('confirm_item_button_$index'),
-                  onPressed: () => _confirmItem(index),
+                  key: Key('remove_item_button_$index'),
+                  onPressed: () => _deleteItem(index),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   icon: const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: Color(0xFF059669),
+                    Icons.delete_outline_rounded,
+                    size: 15,
+                    color: Color(0xFFEF4444),
                   ),
-                  label: const Text(
-                    'Confirm',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF059669)),
+                  label: Text(
+                    strings.removeItem,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
                   ),
                 ),
-              TextButton.icon(
-                key: Key('remove_item_button_$index'),
-                onPressed: () => _deleteItem(index),
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 16,
-                  color: Color(0xFFEF4444),
-                ),
-                label: const Text(
-                  'Remove',
-                  style: TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1276,6 +1311,7 @@ class _PrescriptionReviewScreenState
   }
 
   Widget _buildEmptyState(Color textPrimary, Color textMuted) {
+    final strings = ref.read(appStringsProvider);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -1292,7 +1328,7 @@ class _PrescriptionReviewScreenState
           ),
           const SizedBox(height: 12),
           Text(
-            'No Structured Medicines Found',
+            strings.noStructuredMedicinesFound,
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
@@ -1301,7 +1337,7 @@ class _PrescriptionReviewScreenState
           ),
           const SizedBox(height: 6),
           Text(
-            'Compare with your original prescription above and tap below to add medicines manually.',
+            strings.compareWithOriginalAddManual,
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: textMuted),
           ),
@@ -1313,7 +1349,7 @@ class _PrescriptionReviewScreenState
               foregroundColor: Colors.white,
             ),
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Medicine Manually'),
+            label: Text(strings.addMedicationManually),
           ),
         ],
       ),
@@ -1494,6 +1530,7 @@ class _OptionalReminderSetupSheetState
             'Time for ${item.medicineName}',
             '${med.dosage} (${item.strength})${item.timing.isNotEmpty ? ' • ${item.timing}' : ''}',
             nextDose,
+            matchDateTimeComponents: DateTimeComponents.time,
           );
 
           if (scheduledOk) {
@@ -1531,17 +1568,22 @@ class _OptionalReminderSetupSheetState
           key: const Key('reminders_scheduled_snackbar'),
           backgroundColor: const Color(0xFF087F8C),
           content: Text(
-            '$succeededAlarms of $requestedAlarms reminder alarm(s) confirmed and scheduled.',
+            ref.read(appStringsProvider).isUrdu
+                ? '$requestedAlarms میں سے $succeededAlarms الارم کامیابی سے شیڈول ہو گئے۔'
+                : '$succeededAlarms of $requestedAlarms reminder alarm(s) confirmed and scheduled.',
           ),
         ),
       );
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
+      final strings = ref.read(appStringsProvider);
       setState(() {
         _isScheduling = false;
         _statusIsError = true;
-        _statusMessage = 'Failed to save reminders: $e';
+        _statusMessage = strings.isUrdu
+            ? 'یاد دہانیاں محفوظ کرنے میں ناکامی: ${strings.formatUserError(e)}'
+            : 'Failed to save reminders: ${strings.formatUserError(e)}';
       });
     }
   }
@@ -1567,39 +1609,39 @@ class _OptionalReminderSetupSheetState
   @override
   Widget build(BuildContext context) {
     ref.watch(authStateProvider);
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? MedScanTheme.surfaceCard : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: SingleChildScrollView(
+    return Material(
+      color: isDark ? MedScanTheme.surfaceCard : Colors.white,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: Container(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.alarm_add_rounded, color: MedScanTheme.primaryTeal),
-                SizedBox(width: 10),
+                const Icon(Icons.alarm_add_rounded, color: MedScanTheme.primaryTeal),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Confirm Medication Reminders (Optional)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    strings.confirmMedicationRemindersOptional,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Select exact clock times for each dose below. MedScan Pro never guesses clock times from phrases like "twice daily", and does not auto-schedule "as needed" (PRN) medicines.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            Text(
+              strings.selectExactClockTimesNotice,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
             const SizedBox(height: 14),
             if (_statusMessage != null) ...[
@@ -1630,7 +1672,7 @@ class _OptionalReminderSetupSheetState
               ),
               const SizedBox(height: 12),
             ],
-            ...widget.items.map(_buildItemReminderConfig),
+            ...widget.items.map((item) => _buildItemReminderConfig(item, strings)),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -1638,7 +1680,7 @@ class _OptionalReminderSetupSheetState
                   child: TextButton(
                     key: const Key('skip_reminders_button'),
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Skip Reminders'),
+                    child: Text(strings.skipReminders),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1669,10 +1711,11 @@ class _OptionalReminderSetupSheetState
           ],
         ),
       ),
+    ),
     );
   }
 
-  Widget _buildItemReminderConfig(PrescriptionMedicineItem item) {
+  Widget _buildItemReminderConfig(PrescriptionMedicineItem item, AppStrings strings) {
     final isEnabled = _enabledByItemId[item.id] == true;
     final slots = _selectedTimesByItemId[item.id] ?? <String?>[];
     final isPrn = item.isPrnOrAsNeeded;
@@ -1698,7 +1741,7 @@ class _OptionalReminderSetupSheetState
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             subtitle: Text(
-              'Frequency: ${item.frequency.isNotEmpty ? item.frequency : 'Unspecified'}',
+              '${strings.frequencyLabel}: ${item.frequency.isNotEmpty ? item.frequency : (strings.isUrdu ? 'غیر متعین' : 'Unspecified')}',
               style: const TextStyle(fontSize: 12),
             ),
             onChanged: (val) => setState(() => _enabledByItemId[item.id] = val),
@@ -1713,8 +1756,8 @@ class _OptionalReminderSetupSheetState
               ),
               child: Text(
                 isPrn
-                    ? 'As-needed (PRN) instruction detected: automatic repeating reminders are disabled by default.'
-                    : 'Variable, tapering, or unspecified schedule: automatic repeating reminders are disabled until you explicitly configure clock times.',
+                    ? (strings.isUrdu ? 'ضرورت کے وقت (PRN) والی دوا: خودکار الارم غیر فعال ہیں جب تک آپ وقت مقرر نہ کریں۔' : 'As-needed (PRN) instruction detected: automatic repeating reminders are disabled by default.')
+                    : (strings.isUrdu ? 'تبدیل پذیر یا غیر متعین شیڈول: خودکار الارم غیر فعال ہیں جب تک آپ وقت کا انتخاب نہ کریں۔' : 'Variable, tapering, or unspecified schedule: automatic repeating reminders are disabled until you explicitly configure clock times.'),
                 style: const TextStyle(
                   fontSize: 11.5,
                   color: Color(0xFF92400E),
@@ -1722,9 +1765,9 @@ class _OptionalReminderSetupSheetState
               ),
             ),
           if (isEnabled) ...[
-            const Text(
-              'Select exact clock time(s):',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            Text(
+              strings.selectExactClockTimesLabel,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             ...List.generate(slots.length, (slotIdx) {
@@ -1746,7 +1789,7 @@ class _OptionalReminderSetupSheetState
                             ),
                             label: Text(
                               currentVal ??
-                                  'Dose ${slotIdx + 1}: Tap to Pick Clock Time *',
+                                  (strings.isUrdu ? 'خوراک ${slotIdx + 1}: وقت منتخب کرنے کے لیے ٹیپ کریں *' : 'Dose ${slotIdx + 1}: Tap to Pick Clock Time *'),
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 color: currentVal == null
@@ -1799,7 +1842,7 @@ class _OptionalReminderSetupSheetState
             TextButton.icon(
               onPressed: () => setState(() => slots.add(null)),
               icon: const Icon(Icons.add_alarm_rounded, size: 16),
-              label: const Text('Add Another Daily Time Slot'),
+              label: Text(strings.addAnotherDailyTimeSlot),
             ),
           ],
         ],

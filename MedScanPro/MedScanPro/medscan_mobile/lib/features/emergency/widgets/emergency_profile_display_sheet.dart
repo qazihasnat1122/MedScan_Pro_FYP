@@ -237,16 +237,21 @@ class EmergencyProfileDisplaySheet extends StatelessWidget {
                             ],
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          tooltip: 'Copy Contact',
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: contact));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Emergency contact copied.'),
-                                behavior: SnackBarBehavior.floating,
-                              ),
+                        Builder(
+                          builder: (ctx) {
+                            final isUrdu = Directionality.of(ctx) == TextDirection.rtl;
+                            return IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 18),
+                              tooltip: isUrdu ? 'رابطہ کاپی کریں' : 'Copy Contact',
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: contact));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(isUrdu ? 'ایمرجنسی رابطہ کاپی کر لیا گیا' : 'Emergency contact copied.'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),

@@ -26,22 +26,27 @@ class EmergencyQrScreen extends ConsumerWidget {
         ? const Color(0xFF334155)
         : const Color(0xFFE2E8F0);
 
+    final isUrdu = Directionality.of(context) == TextDirection.rtl;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
-          'Emergency Medical QR',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            isUrdu ? 'ہنگامی طبی کیو آر کوڈ' : 'Emergency Medical QR',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.qr_code_scanner_rounded),
-            tooltip: 'Scan Emergency QR',
+            tooltip: isUrdu ? 'ایمرجنسی کیو آر اسکین کریں' : 'Scan Emergency QR',
             onPressed: () => context.push('/emergency/scan'),
           ),
           IconButton(
             icon: const Icon(Icons.tune_rounded),
-            tooltip: 'Privacy Controls',
+            tooltip: isUrdu ? 'پرائیویسی ترتیبات' : 'Privacy Controls',
             onPressed: () => context.push('/emergency/profile'),
           ),
         ],
@@ -101,7 +106,7 @@ class EmergencyQrScreen extends ConsumerWidget {
                           ),
                         ),
                         icon: const Icon(Icons.edit_note_rounded),
-                        label: const Text('Configure Health Profile'),
+                        label: Text(isUrdu ? 'ہنگامی پروفائل مرتب کریں' : 'Configure Health Profile'),
                         onPressed: () => context.push('/emergency/profile'),
                       ),
                       const SizedBox(height: 12),
@@ -115,7 +120,7 @@ class EmergencyQrScreen extends ConsumerWidget {
                           ),
                         ),
                         icon: const Icon(Icons.qr_code_scanner_rounded),
-                        label: const Text('Scan Another Patient Emergency QR'),
+                        label: Text(isUrdu ? 'کسی دوسرے مریض کا کیو آر اسکین کریں' : 'Scan Another Patient Emergency QR'),
                         onPressed: () => context.push('/emergency/scan'),
                       ),
                     ],
@@ -203,13 +208,18 @@ class EmergencyQrScreen extends ConsumerWidget {
                                   color: primaryTeal,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'SCAN WITH ANY PHONE CAMERA / QR READER',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: primaryTeal,
-                                    letterSpacing: 0.5,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'SCAN WITH ANY PHONE CAMERA / QR READER',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: primaryTeal,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -369,7 +379,7 @@ class EmergencyQrScreen extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         icon: const Icon(Icons.lock_outline_rounded, size: 16),
-                        label: const Text('Edit Privacy Controls & Fields'),
+                        label: Text(isUrdu ? 'پرائیویسی ترتیبات تبدیل کریں' : 'Edit Privacy Controls & Fields'),
                         onPressed: () => context.push('/emergency/profile'),
                       ),
                     ],

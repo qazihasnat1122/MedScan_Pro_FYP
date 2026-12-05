@@ -10,6 +10,7 @@ import '../../models/scan_event_model.dart';
 import '../../models/verification_record_model.dart';
 import '../../shared/widgets/primary_button.dart';
 import '../../services/verification_engine.dart';
+import '../../providers/app_settings_providers.dart';
 
 // ---------------------------------------------------------------------------
 // LookupResultScreen — Gaps 2, 4, 5
@@ -106,7 +107,7 @@ class _LookupResultScreenState extends ConsumerState<LookupResultScreen> {
           ? data.extractedBarcode
           : data.extractedBatch;
       final scanCount = await verifService
-          .getIdentifierScanCount(identifier)
+          .getIdentifierScanCount(identifier, excludeUserId: user?.uid)
           .timeout(const Duration(seconds: 2), onTimeout: () => 0);
 
       final result = engine.verify(
@@ -165,6 +166,10 @@ class _LookupResultScreenState extends ConsumerState<LookupResultScreen> {
         batchNumber: data.extractedBatch,
         riskLevel: result.state.code,
         statusLabel: result.state.label,
+        identifier: identifier,
+        manufacturer: resolvedMfg,
+        verificationStatus: result.verificationStatus,
+        reasons: result.reasons,
         verifiedAt: DateTime.now(),
         observedData: result.audit.observedData,
         referenceMatch: result.audit.referenceMatch,
@@ -488,6 +493,7 @@ class _LookupResultScreenState extends ConsumerState<LookupResultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
     final borderColor = isDark
@@ -496,16 +502,16 @@ class _LookupResultScreenState extends ConsumerState<LookupResultScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Verification Audit Report',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        title: Text(
+          strings.isUrdu ? 'تصدیقی آڈٹ رپورٹ' : 'Verification Audit Report',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
         elevation: 0,
         actions: [
           if (_result != null)
             IconButton(
               icon: const Icon(Icons.analytics_outlined),
-              tooltip: 'View Full Audit',
+              tooltip: strings.tooltipViewFullAudit,
               onPressed: _showAuditBottomSheet,
             ),
         ],
@@ -513,9 +519,13 @@ class _LookupResultScreenState extends ConsumerState<LookupResultScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(child: Text('Verification error: $_error'))
+          ? Center(
+              child: Text(
+                strings.isUrdu ? 'تصدیق میں خرابی: $_error' : 'Verification error: $_error',
+              ),
+            )
           : _result == null
-          ? const Center(child: Text('Verification failed.'))
+          ? Center(child: Text(strings.verificationFailed))
           : SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Column(

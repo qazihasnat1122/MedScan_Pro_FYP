@@ -54,8 +54,34 @@ key.properties
 # Package cache (tools/ Pub cache ~48 MB, not needed by clone)
 tools/
 
-# Windows flutter ephemeral symlinks and generated files
+# Windows/iOS/macOS/Linux flutter ephemeral symlinks and generated files
 **/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/flutter/ephemeral/
+**/Flutter/ephemeral/
+
+# Next.js & Web build/cache artifacts
+**/.next/
+**/out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Playwright & test runner generated output
+**/playwright-report/
+**/test-results/
+**/localization_audit.json
+
+# Local Firebase emulator exports & active state (contain local auth accounts/hashes & binary exports)
+**/emulator-data/
+**/emulator-data-automation/
+**/emulator-state-active/
+
+# Local project backups, .bak snapshots & large generated archives
+**/test-artifacts/backups/
+**/.backup_pre_permanent_localization/
+MedScanPro/MedScanPro/MedScan_Pro_FYP/
+*.bak
+*.zip
 
 # Generated part files
 *.g.dart

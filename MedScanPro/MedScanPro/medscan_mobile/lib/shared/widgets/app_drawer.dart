@@ -3,8 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
+import '../../core/localization/app_strings.dart';
+import '../../providers/app_settings_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/safety_providers.dart';
+import '../../services/host_resolver.dart';
+import 'server_connection_dialog.dart';
 
 /// Clinical Navigation Drawer for MedScan Pro.
 ///
@@ -21,6 +25,7 @@ class AppDrawer extends ConsumerWidget {
     final authUser = ref.watch(authStateProvider).value;
     final userProfileAsync = ref.watch(currentUserProvider);
     final alertsAsync = ref.watch(alertsProvider);
+    final AppStrings strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final userProfile = userProfileAsync.value;
@@ -123,12 +128,12 @@ class AppDrawer extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
                   // ── MEDICINES SECTION ──
-                  _buildSectionHeader('MEDICINES', sectionTitleColor),
+                  _buildSectionHeader(strings.sectionMedicines, sectionTitleColor),
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.medication_outlined,
-                    title: 'My Medicines',
-                    subtitle: 'Medication schedule & reminders',
+                    title: strings.myMedicines,
+                    subtitle: strings.myMedicinesDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.go('/medicines');
@@ -139,8 +144,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.receipt_long_outlined,
-                    title: 'My Prescriptions',
-                    subtitle: 'Upload and review digital prescriptions',
+                    title: strings.myPrescriptions,
+                    subtitle: strings.myPrescriptionsDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/prescriptions/upload');
@@ -151,7 +156,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.smart_toy_outlined,
-                    title: 'MedBot',
+                    title: strings.medBot,
+                    subtitle: strings.medBotDesc,
                     accentColor: const Color(0xFF0284C7),
                     onTap: () {
                       Navigator.pop(context);
@@ -163,8 +169,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.swap_horiz_rounded,
-                    title: 'Similar Medicines',
-                    subtitle: 'Same-salt generic alternatives',
+                    title: strings.similarMedicines,
+                    subtitle: strings.similarMedicinesDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/same-salt');
@@ -174,9 +180,22 @@ class AppDrawer extends ConsumerWidget {
                   ),
                   _buildDrawerItem(
                     context: context,
+                    icon: Icons.compare_arrows_rounded,
+                    title: strings.interactionChecker,
+                    subtitle: strings.interactionCheckerDesc,
+                    accentColor: const Color(0xFF8B5CF6),
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/interaction-checker');
+                    },
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                  ),
+                  _buildDrawerItem(
+                    context: context,
                     icon: Icons.payments_outlined,
-                    title: 'Check Price',
-                    subtitle: 'Official DRAP maximum retail prices',
+                    title: strings.checkPrice,
+                    subtitle: strings.checkPriceDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/price-check');
@@ -187,8 +206,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.history_rounded,
-                    title: 'Dose History',
-                    subtitle: 'Past doses & adherence records',
+                    title: strings.doseHistory,
+                    subtitle: strings.doseHistoryDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/records');
@@ -199,8 +218,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.history_rounded,
-                    title: 'Scan History',
-                    subtitle: 'Packaging audit logs & past scans',
+                    title: strings.scanHistory,
+                    subtitle: strings.scanHistoryDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/safety/history');
@@ -212,12 +231,12 @@ class AppDrawer extends ConsumerWidget {
                   const Divider(height: 24, thickness: 1),
 
                   // ── SAFETY SECTION ──
-                  _buildSectionHeader('SAFETY', sectionTitleColor),
+                  _buildSectionHeader(strings.sectionSafety, sectionTitleColor),
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.warning_amber_rounded,
-                    title: 'Safety Alerts',
-                    subtitle: 'Recalls and public health advisories',
+                    title: strings.safetyAlerts,
+                    subtitle: strings.safetyAlertsDesc,
                     badgeCount: alerts.isNotEmpty ? alerts.length : null,
                     onTap: () {
                       Navigator.pop(context);
@@ -229,11 +248,23 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.local_pharmacy_outlined,
-                    title: 'Find Pharmacy',
-                    subtitle: 'Locate nearby licensed pharmacies',
+                    title: strings.findPharmacy,
+                    subtitle: strings.findPharmacyDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/pharmacies');
+                    },
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                  ),
+                  _buildDrawerItem(
+                    context: context,
+                    icon: Icons.medication_liquid_rounded,
+                    title: strings.reportReaction,
+                    subtitle: strings.reportReactionDesc,
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push('/safety/adverse-reaction');
                     },
                     textPrimary: textPrimary,
                     textMuted: textMuted,
@@ -242,12 +273,12 @@ class AppDrawer extends ConsumerWidget {
                   const Divider(height: 24, thickness: 1),
 
                   // ── HEALTH & EMERGENCY SECTION ──
-                  _buildSectionHeader('HEALTH & EMERGENCY', sectionTitleColor),
+                  _buildSectionHeader(strings.sectionHealthEmergency, sectionTitleColor),
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.contact_emergency_outlined,
-                    title: 'Emergency Profile',
-                    subtitle: 'Conditions, blood group & contacts',
+                    title: strings.emergencyProfile,
+                    subtitle: strings.emergencyProfileDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/emergency/profile');
@@ -258,8 +289,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.qr_code_rounded,
-                    title: 'Emergency QR Code',
-                    subtitle: 'Lockscreen paramedic scan card',
+                    title: strings.emergencyQrCode,
+                    subtitle: strings.emergencyQrCodeDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.push('/emergency/qr');
@@ -270,12 +301,12 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.emergency_outlined,
-                    title: 'SOS',
-                    subtitle: 'Emergency helpline & quick response',
+                    title: strings.sos,
+                    subtitle: strings.sosDesc,
                     accentColor: const Color(0xFFEF4444),
                     onTap: () {
                       Navigator.pop(context);
-                      _showSosDialog(context);
+                      _showSosDialog(context, strings);
                     },
                     textPrimary: textPrimary,
                     textMuted: textMuted,
@@ -284,12 +315,12 @@ class AppDrawer extends ConsumerWidget {
                   const Divider(height: 24, thickness: 1),
 
                   // ── ACCOUNT SECTION ──
-                  _buildSectionHeader('ACCOUNT', sectionTitleColor),
+                  _buildSectionHeader(strings.sectionAccount, sectionTitleColor),
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.person_outline_rounded,
-                    title: 'Profile',
-                    subtitle: 'Patient details and account',
+                    title: strings.accountProfile,
+                    subtitle: strings.accountProfileDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.go('/profile');
@@ -300,8 +331,8 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.settings_outlined,
-                    title: 'Settings',
-                    subtitle: 'Notifications, language, preferences',
+                    title: strings.settings,
+                    subtitle: strings.settingsDesc,
                     onTap: () {
                       Navigator.pop(context);
                       context.go('/profile');
@@ -312,11 +343,27 @@ class AppDrawer extends ConsumerWidget {
                   _buildDrawerItem(
                     context: context,
                     icon: Icons.privacy_tip_outlined,
-                    title: 'Privacy',
-                    subtitle: 'Data protection & medical confidentiality',
+                    title: strings.isUrdu ? 'پرائیویسی' : 'Privacy',
+                    subtitle: strings.isUrdu
+                        ? 'ڈیٹا کا تحفظ اور رازداری'
+                        : 'Data protection & medical confidentiality',
                     onTap: () {
                       Navigator.pop(context);
-                      _showPrivacyDialog(context, isDark);
+                      _showPrivacyDialog(context, isDark, strings);
+                    },
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                  ),
+                  _buildDrawerItem(
+                    context: context,
+                    icon: Icons.wifi_tethering,
+                    title: strings.serverConnection,
+                    subtitle: strings.isUrdu
+                        ? 'بیک اینڈ آئی پی (${HostResolver.currentHost})'
+                        : 'Inspect backend IP (${HostResolver.currentHost})',
+                    onTap: () {
+                      Navigator.pop(context);
+                      ServerConnectionDialog.show(context);
                     },
                     textPrimary: textPrimary,
                     textMuted: textMuted,
@@ -411,29 +458,28 @@ class AppDrawer extends ConsumerWidget {
     );
   }
 
-  void _showSosDialog(BuildContext context) {
+  void _showSosDialog(BuildContext context, AppStrings strings) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.emergency_rounded, color: Color(0xFFEF4444), size: 28),
-            SizedBox(width: 10),
-            Text('Emergency SOS', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Icon(Icons.emergency_rounded, color: Color(0xFFEF4444), size: 28),
+            const SizedBox(width: 10),
+            Text(strings.emergencySosTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
-        content: const Text(
-          'In case of medical emergencies or life-threatening adverse reactions:\n\n'
-          '• Rescue 1122 / Ambulance\n'
-          '• National Poison Control Center\n'
-          '• Emergency Medical Profile is accessible via lockscreen QR code.',
-          style: TextStyle(fontSize: 13, height: 1.4),
+        content: Text(
+          strings.isUrdu
+              ? 'طبی ہنگامی صورتحال یا شدید ردعمل کی صورت میں:\n\n• ریسکیو 1122 / ایمبولینس\n• نیشنل پوائزن کنٹرول سینٹر\n• ہنگامی طبی پروفائل لاک اسکرین کیو آر کوڈ کے ذریعے دستیاب ہے۔'
+              : 'In case of medical emergencies or life-threatening adverse reactions:\n\n• Rescue 1122 / Ambulance\n• National Poison Control Center\n• Emergency Medical Profile is accessible via lockscreen QR code.',
+          style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Dismiss'),
+            child: Text(strings.dismiss),
           ),
           FilledButton.icon(
             onPressed: () {
@@ -441,7 +487,7 @@ class AppDrawer extends ConsumerWidget {
               context.push('/emergency/profile');
             },
             icon: const Icon(Icons.contact_emergency_outlined, size: 18),
-            label: const Text('View Profile'),
+            label: Text(strings.isUrdu ? 'پروفائل دیکھیں' : 'View Profile'),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
             ),
@@ -451,26 +497,24 @@ class AppDrawer extends ConsumerWidget {
     );
   }
 
-  void _showPrivacyDialog(BuildContext context, bool isDark) {
+  void _showPrivacyDialog(BuildContext context, bool isDark, AppStrings strings) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.privacy_tip_rounded, color: AppColors.primary, size: 24),
-            SizedBox(width: 10),
-            Text('Privacy & Data Safety', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            const Icon(Icons.privacy_tip_rounded, color: AppColors.primary, size: 24),
+            const SizedBox(width: 10),
+            Text(strings.privacyAndDataSafety, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
           ],
         ),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Text(
-            'MedScan Pro Privacy Statement:\n\n'
-            '1. Health & Medication Data: Your active medications, prescriptions, and reminder logs are stored securely with end-to-end encryption.\n\n'
-            '2. No Sale of Health Data: MedScan Pro never sells or trades patient records, scans, or allergy information to third parties.\n\n'
-            '3. Paramedic QR: Emergency lockscreen QR data contains only life-critical paramedic indicators (allergies, blood group, emergency contact) which you voluntarily enable.\n\n'
-            '4. AI Disclaimers: Interactions with the AI Medicine Assistant are strictly informational and clinical-educational.',
-            style: TextStyle(fontSize: 12.5, height: 1.45),
+            strings.isUrdu
+                ? 'میڈ اسکین پرو رازداری کا بیان:\n\n1. ادویاتی اور طبی معلومات: آپ کی فعال ادویات، نسخے اور یاد دہانیوں کا ریکارڈ مکمل محفوظ اور اینکرپٹڈ ہے۔\n\n2. ڈیٹا کی خرید و فروخت پر پابندی: میڈ اسکین پرو مریضوں کے ریکارڈز یا الرجی کی معلومات کسی تیسرے فریق کو کبھی فروخت نہیں کرتا۔\n\n3. پیرا میڈک کیو آر کوڈ: لاک اسکرین کیو آر کوڈ میں صرف زندگی بچانے والی معلومات (الرجی، بلڈ گروپ، ہنگامی رابطہ) شامل ہوتی ہیں۔\n\n4. اے آئی نوٹس: اے آئی معاون کے ساتھ تمام گفتگو صرف طبی رہنمائی اور آگاہی کے لیے ہے۔'
+                : 'MedScan Pro Privacy Statement:\n\n1. Health & Medication Data: Your active medications, prescriptions, and reminder logs are stored securely with end-to-end encryption.\n\n2. No Sale of Health Data: MedScan Pro never sells or trades patient records, scans, or allergy information to third parties.\n\n3. Paramedic QR: Emergency lockscreen QR data contains only life-critical paramedic indicators (allergies, blood group, emergency contact) which you voluntarily enable.\n\n4. AI Disclaimers: Interactions with the AI Medicine Assistant are strictly informational and clinical-educational.',
+            style: const TextStyle(fontSize: 12.5, height: 1.45),
           ),
         ),
         actions: [
@@ -479,7 +523,7 @@ class AppDrawer extends ConsumerWidget {
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.primary,
             ),
-            child: const Text('I Understand'),
+            child: Text(strings.iUnderstand),
           ),
         ],
       ),

@@ -15,6 +15,8 @@ class MedicineModel {
   final String precautions;
   final String description;
   final String status;
+  final String catalogType;
+  final bool isVerifiedRegistry;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -35,11 +37,18 @@ class MedicineModel {
     this.precautions = '',
     required this.description,
     required this.status,
+    this.catalogType = 'verified_registry',
+    this.isVerifiedRegistry = true,
     required this.createdAt,
     required this.updatedAt,
   });
 
   factory MedicineModel.fromMap(Map<String, dynamic> data, String id) {
+    final catType = (data['catalogType'] ?? 'verified_registry').toString();
+    final bool isVerified = data['isVerifiedRegistry'] is bool
+        ? data['isVerifiedRegistry'] as bool
+        : (catType != 'reference_catalog');
+
     return MedicineModel(
       medicineId: id,
       manufacturerId: data['manufacturerId'] ?? '',
@@ -57,13 +66,27 @@ class MedicineModel {
       precautions: data['precautions'] ?? '',
       description: data['description'] ?? '',
       status: data['status'] ?? 'pending',
-      createdAt: data['createdAt'] != null
-          ? DateTime.parse(data['createdAt'].toString())
-          : DateTime.now(),
-      updatedAt: data['updatedAt'] != null
-          ? DateTime.parse(data['updatedAt'].toString())
-          : DateTime.now(),
+      catalogType: catType,
+      isVerifiedRegistry: isVerified,
+      createdAt: _safeDateTime(data['createdAt']),
+      updatedAt: _safeDateTime(data['updatedAt']),
     );
+  }
+
+  static DateTime _safeDateTime(dynamic val) {
+    if (val == null) return DateTime.now();
+    if (val is DateTime) return val;
+    try {
+      final dynamic dyn = val;
+      if (dyn.toDate != null && dyn.toDate is Function) {
+        return dyn.toDate() as DateTime;
+      }
+    } catch (_) {}
+    try {
+      return DateTime.parse(val.toString());
+    } catch (_) {
+      return DateTime.now();
+    }
   }
 
   Map<String, dynamic> toMap() {
@@ -83,6 +106,8 @@ class MedicineModel {
       'precautions': precautions,
       'description': description,
       'status': status,
+      'catalogType': catalogType,
+      'isVerifiedRegistry': isVerifiedRegistry,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };

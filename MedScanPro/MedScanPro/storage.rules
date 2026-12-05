@@ -1,32 +1,104 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    
-    // Prescriptions bucket: private to the owner
+
+    // =========================================================================
+    // HELPER FUNCTIONS
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      // Admin role is stored on the Firestore user doc; storage rules cannot do
+      // a Firestore get(), so we rely on a custom claim set by the Admin SDK.
+      // Ensure your onboarding flow sets: auth.setCustomUserClaims(uid, {role:'admin'})
+      return isSignedIn() && request.auth.token.get('role', '') == 'admin';
+    }
+
+    // A verified company member has the custom claim companyId matching the path.
+    // Set by the Admin SDK when a membership is approved:
+    //   auth.setCustomUserClaims(uid, { companyId: '<id>', companyRole: '<role>' })
+    function isVerifiedCompanyMember(companyId) {
+      return isSignedIn()
+        && request.auth.token.get('companyId', '') == companyId;
+    }
+
+    // 10 MB upload limit for all company-related paths
+    function withinSizeLimit() {
+      return request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    // =========================================================================
+    // PRESCRIPTIONS — private to owner
+    // =========================================================================
     match /prescriptions/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
     }
 
-    // Suspicious reports bucket: uploadable by authenticated users, readable by owner and admins
+    // =========================================================================
+    // SUSPICIOUS REPORTS — uploadable by owner, readable by owner + admin
+    // =========================================================================
     match /reports/{userId}/{allPaths=**} {
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow read: if request.auth != null;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      // FIXED: was allow read: if request.auth != null (any signed-in user)
+      allow read: if isSignedIn()
+        && (request.auth.uid == userId || isAdmin());
     }
 
-    // Packaging and medicine images: readable publicly, uploadable by authenticated users
+    // =========================================================================
+    // PACKAGING IMAGES — public read; write restricted to admin or verified
+    // company member (previously any authenticated user could write).
+    // MIME hint: images only (image/jpeg, image/png, image/webp) — enforce in app.
+    // =========================================================================
     match /packaging/{allPaths=**} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isAdmin()
+        || (isSignedIn() && request.auth.token.get('companyId', '') != '');
     }
 
+    // =========================================================================
+    // MEDICINES IMAGES — public read; write restricted to admin only
+    // (previously any authenticated user could write).
+    // MIME hint: images only (image/jpeg, image/png, image/webp) — enforce in app.
+    // =========================================================================
     match /medicines/{allPaths=**} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isAdmin();
     }
 
-    // Default catch-all: deny all unmapped paths
+    // =========================================================================
+    // COMPANY SUBMISSIONS — scoped by companyId
+    // Read/write for verified members of that company + admin.
+    // Max 10 MB per file.
+    // MIME hint: documents + images (application/pdf, image/*, application/msword,
+    //   application/vnd.openxmlformats-officedocument.*) — enforce in app layer.
+    // =========================================================================
+    match /company-submissions/{companyId}/{allPaths=**} {
+      allow read: if isAdmin() || isVerifiedCompanyMember(companyId);
+      allow write: if withinSizeLimit()
+        && (isAdmin() || isVerifiedCompanyMember(companyId));
+    }
+
+    // =========================================================================
+    // MEDICINE IMAGES (W2 submission pipeline) — scoped by companyId
+    // Public read (consumers may view product images).
+    // Write for verified company members or admin; size-limited.
+    // MIME hint: images only (image/jpeg, image/png, image/webp) — enforce in app.
+    // =========================================================================
+    match /medicine-images/{companyId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if withinSizeLimit()
+        && (isAdmin() || isVerifiedCompanyMember(companyId));
+    }
+
+    // =========================================================================
+    // DEFAULT — deny all unmapped paths
+    // =========================================================================
     match /{allPaths=**} {
       allow read, write: if false;
     }
+
   }
 }

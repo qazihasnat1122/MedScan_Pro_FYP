@@ -22,6 +22,7 @@ import '../../services/prescription_ai_service.dart';
 import '../../services/verification_engine.dart';
 import '../../services/emergency_qr_payload_service.dart';
 import '../emergency/widgets/emergency_profile_display_sheet.dart';
+import '../../providers/app_settings_providers.dart';
 
 /// In-App Smart Medicine Scanner Screen
 /// Uses the existing `mobile_scanner` package for both live barcode detection
@@ -38,6 +39,18 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final MobileScannerController _scannerController = MobileScannerController(
     detectionSpeed: DetectionSpeed.normal,
+    detectionTimeoutMs: 250,
+    formats: const [
+      BarcodeFormat.qrCode,
+      BarcodeFormat.dataMatrix,
+      BarcodeFormat.code128,
+      BarcodeFormat.code39,
+      BarcodeFormat.code93,
+      BarcodeFormat.ean13,
+      BarcodeFormat.ean8,
+      BarcodeFormat.upcA,
+      BarcodeFormat.upcE,
+    ],
     facing: CameraFacing.back,
     torchEnabled: false,
   );
@@ -52,6 +65,33 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
   bool _isScanningSecondSide = false;
   String? _detectedBarcode;
   String? _capturedPreviewPath;
+
+  int _currentSessionId = 0;
+  bool _isPreservingSessionForAction = false;
+
+  /// Completely resets the scanner state, locks, and providers for a clean,
+  /// isolated scan session. Any pending or late async results from older sessions
+  /// will be discarded.
+  void _resetScanSession({bool restartCamera = true}) {
+    _currentSessionId++;
+    ref.read(scanStateProvider.notifier).reset();
+    if (mounted) {
+      setState(() {
+        _detectedBarcode = null;
+        _capturedPreviewPath = null;
+        _isScanningSecondSide = false;
+        _isProcessing = false;
+        _isPreservingSessionForAction = false;
+      });
+    }
+    if (restartCamera) {
+      try {
+        if (!_scannerController.value.isRunning) {
+          _scannerController.start();
+        }
+      } catch (_) {}
+    }
+  }
 
   @override
   void initState() {
@@ -104,23 +144,34 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
   }
 
   void _onBarcodeDetected(BarcodeCapture capture) async {
-    if (_detectedBarcode != null || _isProcessing) return;
+    if (_isProcessing || _detectedBarcode != null) return;
     for (final barcode in capture.barcodes) {
       final val = barcode.rawValue;
       if (val != null && val.trim().isNotEmpty) {
         final cleanVal = val.trim();
+
+        // 1. Emergency Medical Profile QR Detection
         final emergencyResult =
             EmergencyQrPayloadService.decodePayload(cleanVal);
         if (emergencyResult.status == EmergencyQrDecodeStatus.success &&
             emergencyResult.data != null) {
-          _isProcessing = true;
+          setState(() {
+            _isProcessing = true;
+            _detectedBarcode = cleanVal;
+          });
           HapticFeedback.heavyImpact();
+          try {
+            if (_scannerController.value.isRunning) {
+              await _scannerController.stop();
+            }
+          } catch (_) {}
+          if (!mounted) return;
           await EmergencyProfileDisplaySheet.show(
             context,
             emergencyResult.data!,
           );
           if (mounted) {
-            setState(() => _isProcessing = false);
+            _resetScanSession(restartCamera: true);
           }
           break;
         } else if (cleanVal.startsWith('MEDSCAN PRO EMERGENCY') ||
@@ -135,33 +186,32 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           break;
         }
 
-        HapticFeedback.mediumImpact();
+        // 2. Direct Medicine / Serialization QR & Barcode Verification
         setState(() {
+          _isProcessing = true;
           _detectedBarcode = cleanVal;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(
-                  Icons.qr_code_2_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Barcode detected: ${val.trim()}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: MedScanTheme.primaryTeal,
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
+
+        HapticFeedback.mediumImpact();
+
+        try {
+          if (_scannerController.value.isRunning) {
+            await _scannerController.stop();
+          }
+        } catch (_) {}
+
+        if (!mounted) return;
+
+        final sessionId = _currentSessionId;
+        ref.read(scanStateProvider.notifier).reset();
+        final scanData = ref.read(scanStateProvider);
+        scanData.extractedBarcode = cleanVal;
+        scanData.fieldConfidences['barcode'] = FieldConfidence.high;
+        scanData.fieldConfirmedByUser['barcode'] = true;
+
+        await _executeVerificationAndShowSheet(
+          scanData,
+          sessionId: sessionId,
         );
         break;
       }
@@ -172,6 +222,10 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
   /// launching the external phone camera app.
   Future<void> _captureInAppFrame({bool isSecondPhoto = false}) async {
     if (_isProcessing) return;
+    setState(() {
+      _isProcessing = true;
+    });
+    final sessionId = _currentSessionId;
     try {
       HapticFeedback.lightImpact();
       final boundaryContext = _cameraPreviewBoundaryKey.currentContext;
@@ -185,20 +239,22 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
         );
         image.dispose();
 
+        if (sessionId != _currentSessionId || !mounted) return;
+
         if (byteData != null) {
           final bytes = byteData.buffer.asUint8List();
           final tempFile = File(
             '${Directory.systemTemp.path}/medscan_frame_${DateTime.now().millisecondsSinceEpoch}.png',
           );
           await tempFile.writeAsBytes(bytes, flush: true);
-          if (mounted) {
-            setState(() {
-              _capturedPreviewPath = tempFile.path;
-              _isScanningSecondSide = false;
-            });
-          }
+          if (sessionId != _currentSessionId || !mounted) return;
+          setState(() {
+            _capturedPreviewPath = tempFile.path;
+            _isScanningSecondSide = false;
+          });
           await _processSingleImage(
             tempFile.path,
+            sessionId: sessionId,
             isSecondPhoto: isSecondPhoto,
           );
           return;
@@ -208,6 +264,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
       // If live camera stream is not running (e.g. emulator without camera),
       // prompt user to pick from gallery or retry camera.
       if (mounted) {
+        setState(() => _isProcessing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -220,9 +277,15 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _isProcessing = false);
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to capture camera frame: $e'),
+            content: Text(
+              strings.isUrdu
+                  ? 'کیمرہ فریم لینے میں ناکامی: ${strings.formatUserError(e)}'
+                  : 'Failed to capture camera frame: ${strings.formatUserError(e)}',
+            ),
             backgroundColor: MedScanTheme.stateSuspicious,
           ),
         );
@@ -234,6 +297,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
   /// in-app camera controller so CameraX never shows a blank screen.
   Future<void> _pickFromGallery({bool isSecondPhoto = false}) async {
     if (_isProcessing) return;
+    final sessionId = _currentSessionId;
     try {
       try {
         await _scannerController.stop();
@@ -245,6 +309,8 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
         maxWidth: 1800,
         maxHeight: 1800,
       );
+
+      if (sessionId != _currentSessionId || !mounted) return;
 
       try {
         await _scannerController.start();
@@ -258,16 +324,25 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             _isScanningSecondSide = false;
           });
         }
-        await _processSingleImage(file.path, isSecondPhoto: isSecondPhoto);
+        await _processSingleImage(
+          file.path,
+          sessionId: sessionId,
+          isSecondPhoto: isSecondPhoto,
+        );
       }
     } catch (e) {
       try {
         await _scannerController.start();
       } catch (_) {}
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not load gallery photo: $e'),
+            content: Text(
+              strings.isUrdu
+                  ? 'گیلری سے تصویر لوڈ نہ ہو سکی: ${strings.formatUserError(e)}'
+                  : 'Could not load gallery photo: ${strings.formatUserError(e)}',
+            ),
             backgroundColor: MedScanTheme.stateSuspicious,
           ),
         );
@@ -292,14 +367,20 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
 
   Future<void> _processSingleImage(
     String imagePath, {
+    required int sessionId,
     bool isSecondPhoto = false,
   }) async {
+    if (sessionId != _currentSessionId || !mounted) return;
+
     setState(() {
       _isProcessing = true;
     });
 
     try {
       final ocr = ref.read(ocrServiceProvider);
+      if (!isSecondPhoto) {
+        ref.read(scanStateProvider.notifier).reset();
+      }
       final scanData = ref.read(scanStateProvider);
 
       if (!isSecondPhoto) {
@@ -314,6 +395,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           final BarcodeCapture? imgBarcode = await _scannerController
               .analyzeImage(imagePath)
               .timeout(const Duration(seconds: 3), onTimeout: () => null);
+          if (sessionId != _currentSessionId || !mounted) return;
           if (imgBarcode != null) {
             for (final b in imgBarcode.barcodes) {
               if (b.rawValue != null && b.rawValue!.trim().isNotEmpty) {
@@ -330,7 +412,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                     emergencyResult.data!,
                   );
                   if (mounted) {
-                    setState(() => _isProcessing = false);
+                    _resetScanSession();
                   }
                   return;
                 }
@@ -341,6 +423,8 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           }
         } catch (_) {}
       }
+
+      if (sessionId != _currentSessionId || !mounted) return;
 
       // 1. Extract OCR text and bounding boxes using on-device ML Kit
       OcrRecognitionResult ocrRecognition = const OcrRecognitionResult(
@@ -556,17 +640,25 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           ? FieldConfidence.high
           : FieldConfidence.medium;
 
-      setState(() => _isProcessing = false);
+      if (sessionId != _currentSessionId || !mounted) return;
 
       if (mounted) {
-        await _executeVerificationAndShowSheet(scanData);
+        await _executeVerificationAndShowSheet(
+          scanData,
+          sessionId: sessionId,
+        );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Processing error: $e'),
+            content: Text(
+              strings.isUrdu
+                  ? 'پروسیسنگ میں خرابی: ${strings.formatUserError(e)}'
+                  : 'Processing error: ${strings.formatUserError(e)}',
+            ),
             backgroundColor: MedScanTheme.stateSuspicious,
           ),
         );
@@ -576,80 +668,231 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
 
   Future<void> _executeVerificationAndShowSheet(
     ScanData scanData, {
+    required int sessionId,
     MedicineModel? explicitlySelectedMedicine,
   }) async {
-    final repo = ref.read(medicineLookupProvider);
-    final engine = ref.read(verificationEngineProvider);
+    if (sessionId != _currentSessionId || !mounted) return;
 
-    List<MedicineModel> matchedMeds = [];
-    List<MedicineModel> likelyCandidates = [];
-    List<BatchModel> matchedBatches = [];
-    int priorScans = 0;
+    try {
+      final repo = ref.read(medicineLookupProvider);
+      final engine = ref.read(verificationEngineProvider);
 
-    // 1. Rank candidates using exact brand, fuzzy brand, generic salt, and strength
-    final rankedMatches = await repo.rankMedicineCandidates(
-      scanData.extractedBrand.isNotEmpty
-          ? scanData.extractedBrand
-          : scanData.extractedName,
-      genericSalt: scanData.extractedGenericSalt,
-      strength: scanData.extractedStrength,
-      extraCandidates: scanData.candidateNames,
-    );
-
-    likelyCandidates = rankedMatches.map((m) => m.medicine).toList();
+      List<MedicineModel> matchedMeds = [];
+      List<MedicineModel> likelyCandidates = [];
+      List<BatchModel> matchedBatches = [];
+      int priorScans = 0;
 
     if (explicitlySelectedMedicine != null) {
       matchedMeds = [explicitlySelectedMedicine];
       scanData.isAmbiguous = false;
-    } else if (rankedMatches.isNotEmpty) {
-      matchedMeds = [rankedMatches.first.medicine];
-      // Check if top two database candidates are tied/ambiguous (e.g. only salt matched multiple brands)
-      if (rankedMatches.length >= 2 &&
-          (rankedMatches[0].score - rankedMatches[1].score).abs() < 15.0 &&
-          scanData.extractedBrand.isEmpty) {
-        scanData.isAmbiguous = true;
-      }
-      // Populate candidate names for confirmation picker
-      for (final rm in rankedMatches) {
-        if (!scanData.candidateNames.contains(rm.medicine.medicineName)) {
-          scanData.candidateNames = [
-            ...scanData.candidateNames,
-            rm.medicine.medicineName,
-          ];
+    } else if (scanData.extractedBarcode.isNotEmpty) {
+      // ── Priority 1: 2D QR Code / Barcode Exact Resolution ──
+      // In pharmaceutical serialization, the QR / DataMatrix code is the primary ground-truth
+      // identifier. When a user points the camera at a QR code, ambient OCR may pick up
+      // text from adjacent cards or web page headers. We resolve the QR code first.
+      matchedMeds = await repo.searchMedicines(scanData.extractedBarcode);
+
+      if (sessionId != _currentSessionId || !mounted) return;
+
+      if (matchedMeds.isNotEmpty) {
+        final verifiedMed = matchedMeds.first;
+        scanData.isAmbiguous = false;
+
+        // Sync scanData fields to the verified medicine to clear ambient screen OCR noise
+        scanData.extractedBrand = verifiedMed.brandName.isNotEmpty
+            ? verifiedMed.brandName
+            : verifiedMed.medicineName;
+        scanData.extractedName = verifiedMed.medicineName;
+        if (verifiedMed.strength.isNotEmpty) {
+          scanData.extractedStrength = verifiedMed.strength;
+        }
+        if (verifiedMed.genericName.isNotEmpty) {
+          scanData.extractedGenericSalt = verifiedMed.genericName;
+        }
+        if (verifiedMed.companyName.isNotEmpty) {
+          scanData.extractedManufacturer = verifiedMed.companyName;
         }
       }
     }
 
-    // 2. Fallback: search by DRAP Registration Number
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    // ── Priority 2: Text OCR / Candidate Ranking (when not resolved by QR) ──
+    if (matchedMeds.isEmpty) {
+      final rankedMatches = await repo.rankMedicineCandidates(
+        scanData.extractedBrand.isNotEmpty
+            ? scanData.extractedBrand
+            : scanData.extractedName,
+        genericSalt: scanData.extractedGenericSalt,
+        strength: scanData.extractedStrength,
+        extraCandidates: scanData.candidateNames,
+      );
+
+      if (sessionId != _currentSessionId || !mounted) return;
+
+      likelyCandidates = rankedMatches.map((m) => m.medicine).toList();
+
+      if (rankedMatches.isNotEmpty) {
+        matchedMeds = [rankedMatches.first.medicine];
+        // Check if top two database candidates are tied/ambiguous (e.g. only salt matched multiple brands)
+        if (rankedMatches.length >= 2 &&
+            (rankedMatches[0].score - rankedMatches[1].score).abs() < 15.0 &&
+            scanData.extractedBrand.isEmpty) {
+          scanData.isAmbiguous = true;
+        }
+        // Populate candidate names for confirmation picker
+        for (final rm in rankedMatches) {
+          if (!scanData.candidateNames.contains(rm.medicine.medicineName)) {
+            scanData.candidateNames = [
+              ...scanData.candidateNames,
+              rm.medicine.medicineName,
+            ];
+          }
+        }
+      }
+    }
+
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    // ── Priority 3: Fallback: search by DRAP Registration Number ──
     if (matchedMeds.isEmpty && scanData.extractedRegistrationInfo.isNotEmpty) {
       matchedMeds = await repo.searchMedicines(
         scanData.extractedRegistrationInfo,
       );
     }
 
-    // 3. Fallback: search by Barcode / GTIN
-    if (matchedMeds.isEmpty && scanData.extractedBarcode.isNotEmpty) {
-      matchedMeds = await repo.searchMedicines(scanData.extractedBarcode);
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    // ── Priority 4: Search batches for the identified medicine ──
+    if (matchedMeds.isNotEmpty) {
+      if (scanData.extractedBarcode.isNotEmpty) {
+        matchedBatches = await repo.searchBatches(
+          matchedMeds.first.medicineId,
+          scanData.extractedBarcode,
+        );
+      }
+      if (matchedBatches.isEmpty && scanData.extractedBatch.isNotEmpty) {
+        matchedBatches = await repo.searchBatches(
+          matchedMeds.first.medicineId,
+          scanData.extractedBatch,
+        );
+      }
+    } else if (scanData.extractedBarcode.isNotEmpty ||
+        scanData.extractedBatch.isNotEmpty) {
+      // Even if medicine candidate ranking failed, search batches across all medicines by code
+      final queryCode = scanData.extractedBarcode.isNotEmpty
+          ? scanData.extractedBarcode
+          : scanData.extractedBatch;
+      matchedBatches = await repo.searchBatches('', queryCode);
+      if (matchedBatches.isNotEmpty) {
+        final b = matchedBatches.first;
+        final med = await repo.getMedicineById(b.medicineId);
+        if (med != null) {
+          matchedMeds = [med];
+          scanData.extractedBrand = med.brandName.isNotEmpty
+              ? med.brandName
+              : med.medicineName;
+          scanData.extractedName = med.medicineName;
+          scanData.isAmbiguous = false;
+        }
+      }
     }
 
-    // 4. Search batches for the identified medicine
-    if (matchedMeds.isNotEmpty && scanData.extractedBatch.isNotEmpty) {
-      matchedBatches = await repo.searchBatches(
-        matchedMeds.first.medicineId,
-        scanData.extractedBatch,
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    // Auto-populate batch and expiry from matched vault batch
+    if (matchedBatches.isNotEmpty) {
+      final b = matchedBatches.first;
+      if (scanData.extractedBarcode.isNotEmpty &&
+          b.identifiers.contains(scanData.extractedBarcode)) {
+        scanData.extractedBatch = b.batchNumber;
+        scanData.fieldConfidences['batch'] = FieldConfidence.high;
+        scanData.fieldConfirmedByUser['batch'] = true;
+
+        final expMonth = b.expiryDate.month.toString().padLeft(2, '0');
+        if (scanData.extractedExpiry.isEmpty) {
+          scanData.extractedExpiry = '$expMonth/${b.expiryDate.year}';
+          scanData.fieldConfidences['expiry'] = FieldConfidence.high;
+          scanData.fieldConfirmedByUser['expiry'] = true;
+        }
+      } else {
+        if (scanData.extractedBatch.isEmpty) {
+          scanData.extractedBatch = b.batchNumber;
+          scanData.fieldConfidences['batch'] = FieldConfidence.high;
+          scanData.fieldConfirmedByUser['batch'] = true;
+        }
+        if (scanData.extractedExpiry.isEmpty) {
+          final expMonth = b.expiryDate.month.toString().padLeft(2, '0');
+          scanData.extractedExpiry = '$expMonth/${b.expiryDate.year}';
+          scanData.fieldConfidences['expiry'] = FieldConfidence.high;
+          scanData.fieldConfirmedByUser['expiry'] = true;
+        }
+      }
+    }
+
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    // Handle Network / Emulator Unreachable Error
+    if (repo.lastFetchHadError && matchedMeds.isEmpty) {
+      final networkErrorResult = VerificationResult(
+        state: VerificationState.limitedVerification,
+        title: 'Connection Error — Emulator Offline',
+        verificationStatus: 'Network unavailable',
+        matchedFields: const [],
+        mismatchedFields: const [],
+        isTrustedSource: false,
+        reasons: [
+          'Unable to reach local Firebase Emulator (demo-medscan-local).',
+          'Database query timed out or host is unreachable.',
+          'Please ensure the Firebase Emulator is running on the configured host IP.',
+          'Safety Note: A network failure does not indicate the product is counterfeit or genuine.',
+        ],
+        audit: VerificationAudit(
+          observedData: {
+            'Barcode': scanData.extractedBarcode.isNotEmpty
+                ? scanData.extractedBarcode
+                : 'Not detected',
+            'Connection Status': 'Offline / Unreachable',
+          },
+          referenceMatch: {
+            'Error': repo.lastFetchErrorMessage ?? 'Firestore timeout',
+          },
+          unresolvedUncertainty: [
+            'Database connection could not be established to perform verification.',
+          ],
+        ),
       );
+
+      _showVerificationBottomSheet(
+        networkErrorResult,
+        scanData,
+        0,
+        sessionId: sessionId,
+        matchedMedicine: null,
+        candidateMedicines: MedicineLookupRepository.staticReferenceMedicines,
+      );
+      return;
     }
 
     final verifService = ref.read(verificationServiceProvider);
+    final user = ref.read(authStateProvider).value;
     if (scanData.extractedBarcode.isNotEmpty) {
-      priorScans = await verifService.getIdentifierScanCount(
-        scanData.extractedBarcode,
-      );
+      priorScans = await verifService
+          .getIdentifierScanCount(
+            scanData.extractedBarcode,
+            excludeUserId: user?.uid,
+          )
+          .timeout(const Duration(seconds: 4), onTimeout: () => 0);
     } else if (scanData.extractedBatch.isNotEmpty) {
-      priorScans = await verifService.getIdentifierScanCount(
-        scanData.extractedBatch,
-      );
+      priorScans = await verifService
+          .getIdentifierScanCount(
+            scanData.extractedBatch,
+            excludeUserId: user?.uid,
+          )
+          .timeout(const Duration(seconds: 4), onTimeout: () => 0);
     }
+
+    if (sessionId != _currentSessionId || !mounted) return;
 
     final result = engine.verify(
       scanData: scanData,
@@ -660,7 +903,6 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
 
     // Log verification telemetry
     try {
-      final user = ref.read(authStateProvider).value;
       final scanEvent = ScanEventModel(
         eventId: 'EVT-${DateTime.now().millisecondsSinceEpoch}',
         userId: user?.uid ?? 'anonymous_scanner',
@@ -695,33 +937,79 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             : (matchedMeds.isNotEmpty
                   ? matchedMeds.first.medicineName
                   : 'Unidentified Medicine'),
+        batchNumber: scanData.extractedBatch.isNotEmpty
+            ? scanData.extractedBatch
+            : (matchedBatches.isNotEmpty ? matchedBatches.first.batchNumber : ''),
         riskLevel: result.riskLevel,
+        statusLabel: result.state.label,
+        identifier: scanData.extractedBarcode.isNotEmpty
+            ? scanData.extractedBarcode
+            : scanData.extractedBatch,
+        manufacturer: matchedMeds.isNotEmpty
+            ? matchedMeds.first.companyName
+            : scanData.extractedManufacturer,
+        verificationStatus: result.verificationStatus,
+        reasons: result.reasons,
         verifiedAt: DateTime.now(),
+        observedData: result.audit.observedData,
+        referenceMatch: result.audit.referenceMatch,
+        unresolvedUncertainty: result.audit.unresolvedUncertainty,
       );
       await ref.read(verificationServiceProvider).logVerificationRecord(record);
     } catch (_) {}
 
-    if (!mounted) return;
+    if (sessionId != _currentSessionId || !mounted) return;
 
     _showVerificationBottomSheet(
       result,
       scanData,
       priorScans,
+      sessionId: sessionId,
       matchedMedicine: matchedMeds.isNotEmpty ? matchedMeds.first : null,
       candidateMedicines: likelyCandidates.isNotEmpty
           ? likelyCandidates
           : MedicineLookupRepository.staticReferenceMedicines,
     );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+        final strings = ref.read(appStringsProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.isUrdu
+                  ? 'تصدیق میں خرابی: ${strings.formatUserError(e)}'
+                  : 'Verification error: ${strings.formatUserError(e)}',
+            ),
+            backgroundColor: MedScanTheme.stateSuspicious,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        _resetScanSession(restartCamera: true);
+      }
+    }
   }
 
   void _showVerificationBottomSheet(
     VerificationResult result,
     ScanData scanData,
     int priorScans, {
+    required int sessionId,
     MedicineModel? matchedMedicine,
     required List<MedicineModel> candidateMedicines,
   }) {
-    showModalBottomSheet(
+    if (sessionId != _currentSessionId || !mounted) return;
+
+    if (mounted) {
+      setState(() => _isProcessing = false);
+    }
+    try {
+      if (_scannerController.value.isRunning) {
+        _scannerController.stop();
+      }
+    } catch (_) {}
+
+    final sheetFuture = showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -734,18 +1022,18 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           candidateMedicines: candidateMedicines,
           onRetake: () {
             Navigator.pop(ctx);
-            ref.read(scanStateProvider.notifier).reset();
-            setState(() {
-              _detectedBarcode = null;
-              _capturedPreviewPath = null;
-              _isScanningSecondSide = false;
-            });
           },
           onScanSecondSideInApp: () {
+            _isPreservingSessionForAction = true;
             Navigator.pop(ctx);
             setState(() {
               _isScanningSecondSide = true;
             });
+            try {
+              if (!_scannerController.value.isRunning) {
+                _scannerController.start();
+              }
+            } catch (_) {}
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -758,10 +1046,12 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             );
           },
           onPickSecondSideGallery: () {
+            _isPreservingSessionForAction = true;
             Navigator.pop(ctx);
             _pickFromGallery(isSecondPhoto: true);
           },
           onSelectMedicineCandidate: (selectedMed) {
+            _isPreservingSessionForAction = true;
             Navigator.pop(ctx);
             scanData.extractedBrand = selectedMed.medicineName
                 .replaceAll(
@@ -787,10 +1077,12 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             scanData.fieldConfirmedByUser['name'] = true;
             _executeVerificationAndShowSheet(
               scanData,
+              sessionId: sessionId,
               explicitlySelectedMedicine: selectedMed,
             );
           },
           onManualUpdateAndVerify: (medName, batchNo, expiryDate) {
+            _isPreservingSessionForAction = true;
             Navigator.pop(ctx);
             if (medName.trim().isNotEmpty) {
               scanData.extractedName = medName.trim();
@@ -818,14 +1110,30 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
               scanData.fieldConfidences['expiry'] = FieldConfidence.high;
               scanData.fieldConfirmedByUser['expiry'] = true;
             }
-            _executeVerificationAndShowSheet(scanData);
+            _executeVerificationAndShowSheet(
+              scanData,
+              sessionId: sessionId,
+              explicitlySelectedMedicine: matchedMedicine,
+            );
           },
         );
       },
     );
+
+    sheetFuture.whenComplete(() {
+      if (_isPreservingSessionForAction) {
+        _isPreservingSessionForAction = false;
+        return;
+      }
+      if (mounted) {
+        _resetScanSession();
+      }
+    });
   }
 
   void _runQuickSampleScan() {
+    _resetScanSession(restartCamera: false);
+    final sessionId = _currentSessionId;
     final scanData = ref.read(scanStateProvider);
     scanData.extractedBrand = 'Disprin';
     scanData.extractedName = 'Disprin 300mg';
@@ -843,11 +1151,12 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
     scanData.fieldConfidences['expiry'] = FieldConfidence.high;
     scanData.fieldConfidences['genericSalt'] = FieldConfidence.high;
     scanData.fieldConfidences['barcode'] = FieldConfidence.medium;
-    _executeVerificationAndShowSheet(scanData);
+    _executeVerificationAndShowSheet(scanData, sessionId: sessionId);
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     final size = MediaQuery.of(context).size;
     final frameWidth = size.width * 0.82;
     final frameHeight = size.height * 0.42;
@@ -929,7 +1238,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                               children: [
                                 OutlinedButton.icon(
                                   icon: const Icon(Icons.refresh_rounded),
-                                  label: const Text('Retry Camera'),
+                                  label: Text(strings.retryCamera),
                                   onPressed: () => _scannerController.start(),
                                 ),
                                 ElevatedButton.icon(
@@ -937,7 +1246,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                                     backgroundColor: MedScanTheme.primaryTeal,
                                   ),
                                   icon: const Icon(Icons.photo_library_rounded),
-                                  label: const Text('Pick from Gallery'),
+                                  label: Text(strings.pickFromGallery),
                                   onPressed: () => _pickFromGallery(
                                     isSecondPhoto: _isScanningSecondSide,
                                   ),
@@ -1118,8 +1427,8 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                   _isScanningSecondSide
                       ? 'Point at Back / Side Flap showing Batch No. & Expiry Date'
                       : (_detectedBarcode != null
-                            ? 'Barcode read ($_detectedBarcode)! Tap shutter to scan package text'
-                            : 'Align medicine package inside frame & tap shutter'),
+                            ? 'Verifying Barcode ($_detectedBarcode)...'
+                            : 'Align QR code or medicine package inside frame & tap shutter'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -1165,9 +1474,11 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          _isScanningSecondSide
-                              ? 'Reading Batch & Expiry Date...'
-                              : 'Analyzing Medicine Package...',
+                          _detectedBarcode != null
+                              ? 'Verifying Medicine QR / Barcode...'
+                              : (_isScanningSecondSide
+                                  ? 'Reading Batch & Expiry Date...'
+                                  : 'Analyzing Medicine Package...'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -1175,9 +1486,11 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Matching against reference database',
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                        Text(
+                          _detectedBarcode != null
+                              ? 'Checking regulatory registry & safety status'
+                              : 'Matching against reference database',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                       ],
                     ),
@@ -1306,14 +1619,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
                                   if (_capturedPreviewPath != null ||
                                       _detectedBarcode != null ||
                                       _isScanningSecondSide) {
-                                    ref
-                                        .read(scanStateProvider.notifier)
-                                        .reset();
-                                    setState(() {
-                                      _capturedPreviewPath = null;
-                                      _detectedBarcode = null;
-                                      _isScanningSecondSide = false;
-                                    });
+                                    _resetScanSession();
                                   } else {
                                     _scannerController.switchCamera();
                                   }
@@ -1524,6 +1830,9 @@ class _VerificationBottomSheetState
 
   Color _getStatusColor(String verificationStatus, VerificationState state) {
     if (verificationStatus == 'Mismatch detected' ||
+        verificationStatus == 'Product Recalled' ||
+        verificationStatus == 'Expired Medication' ||
+        verificationStatus == 'Scan Anomaly Detected' ||
         state == VerificationState.suspiciousDetected) {
       return MedScanTheme.stateSuspicious;
     }
@@ -1536,6 +1845,13 @@ class _VerificationBottomSheetState
   }
 
   IconData _getStatusIcon(String verificationStatus, VerificationState state) {
+    if (verificationStatus == 'Product Recalled' ||
+        verificationStatus == 'Expired Medication') {
+      return Icons.error_outline_rounded;
+    }
+    if (verificationStatus == 'Scan Anomaly Detected') {
+      return Icons.shield_outlined;
+    }
     if (verificationStatus == 'Mismatch detected' ||
         state == VerificationState.suspiciousDetected) {
       return Icons.warning_amber_rounded;
@@ -1588,9 +1904,10 @@ class _VerificationBottomSheetState
     } catch (e) {
       if (mounted) {
         setState(() => _isReporting = false);
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to submit report: $e'),
+            content: Text(strings.failedToSubmitReport(e)),
             backgroundColor: MedScanTheme.stateSuspicious,
           ),
         );
@@ -1613,12 +1930,14 @@ class _VerificationBottomSheetState
     final expiryMissing = widget.scanData.extractedExpiry.trim().isEmpty;
     final matchedMed = widget.matchedMedicine;
 
-    final prominentBrand = widget.scanData.extractedBrand.isNotEmpty
-        ? widget.scanData.extractedBrand
-        : (widget.scanData.extractedName.isNotEmpty
-              ? widget.scanData.extractedName
-              : (matchedMed != null
-                    ? matchedMed.medicineName
+    final prominentBrand = matchedMed != null
+        ? (matchedMed.brandName.isNotEmpty
+              ? matchedMed.brandName
+              : matchedMed.medicineName)
+        : (widget.scanData.extractedBrand.isNotEmpty
+              ? widget.scanData.extractedBrand
+              : (widget.scanData.extractedName.isNotEmpty
+                    ? widget.scanData.extractedName
                     : 'Not detected'));
 
     final expiryValidation = PackagingOcrParser.validateExpiryDate(
@@ -2059,9 +2378,8 @@ class _VerificationBottomSheetState
                             label: 'Verification Status',
                             value: widget.result.verificationStatus,
                             isDark: isDark,
-                            isAlert:
-                                widget.result.verificationStatus ==
-                                'Mismatch detected',
+                            isAlert: widget.result.state ==
+                                VerificationState.suspiciousDetected,
                           ),
                         ],
                       ),

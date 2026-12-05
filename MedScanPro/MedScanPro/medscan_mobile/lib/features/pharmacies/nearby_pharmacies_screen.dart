@@ -1,13 +1,22 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:math' as math;
 import '../../core/theme/theme.dart';
-import '../../models/pharmacy_model.dart';
 import '../../providers/pharmacy_providers.dart';
-import '../../services/overpass_pharmacy_service.dart';
+import '../../services/location_service.dart';
+import '../../providers/app_settings_providers.dart';
 
+/// Screen 1 — Find Nearby Pharmacies
+///
+/// Matches the exact MedScan Pro design:
+/// - Dark teal header with pill icon and MedScan Pro branding.
+/// - Illustrated hero with pharmacy store building, heading, and folded map with red cross pin.
+/// - "Your Location" status card with live GPS state and green checkmark badge.
+/// - "Search Radius" card with distance preference chips (5 km, 10 km, 25 km) with checkmark on selected.
+/// - Prominent pill-shaped "Search Pharmacies" button that directly opens Google Maps at the user's GPS coordinates.
+/// - "About Results" informational card at the bottom.
 class NearbyPharmaciesScreen extends ConsumerStatefulWidget {
   const NearbyPharmaciesScreen({super.key});
 
@@ -16,31 +25,25 @@ class NearbyPharmaciesScreen extends ConsumerStatefulWidget {
       _NearbyPharmaciesScreenState();
 }
 
-class _NearbyPharmaciesScreenState
-    extends ConsumerState<NearbyPharmaciesScreen> {
+class _NearbyPharmaciesScreenState extends ConsumerState<NearbyPharmaciesScreen> {
   static const MethodChannel _platformChannel = MethodChannel(
     'com.medscan.pro/document_picker',
   );
 
-  final TextEditingController _searchCtrl = TextEditingController();
-  final List<int> _radiusOptionsMeters = const [5000, 10000, 25000];
+  int _selectedRadiusMeters = 5000; // 5 km default matching screenshot
+  bool _isDetectingLocation = false;
+  DeviceCoordinates? _userCoordinates;
+  DeviceLocationStatus? _locationStatus;
+
+  final List<int> _radiusOptions = const [5000, 10000, 25000];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final current = ref.read(nearbyPharmaciesProvider);
-      if (current.status == NearbyPharmaciesViewStatus.initial) {
-        ref.read(nearbyPharmaciesProvider.notifier).discoverNearbyPharmacies();
-      }
+      _acquireGpsLocation();
     });
-  }
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
   }
 
   Future<bool> _launchUri(String uriString) async {
@@ -55,99 +58,89 @@ class _NearbyPharmaciesScreenState
     }
   }
 
-  Future<void> _handleCallPharmacy(PharmacyModel pharmacy) async {
-    if (!pharmacy.hasValidPhone) return;
-    HapticFeedback.lightImpact();
+  Future<void> _acquireGpsLocation({bool forceRefresh = false}) async {
+    if (_isDetectingLocation) return;
 
-    final telUri = 'tel:${pharmacy.dialablePhone}';
-    final opened = await _launchUri(telUri);
-    if (!opened && mounted) {
-      await Clipboard.setData(ClipboardData(text: pharmacy.phone));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not open phone dialer. Copied ${pharmacy.phone} to clipboard.',
-          ),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+    setState(() {
+      _isDetectingLocation = true;
+    });
+
+    final locationService = ref.read(deviceLocationServiceProvider);
+    final result = await locationService.getCurrentDeviceLocation();
+
+    if (!mounted) return;
+
+    setState(() {
+      _isDetectingLocation = false;
+      _locationStatus = result.status;
+      if (result.isSuccess && result.coordinates != null) {
+        _userCoordinates = result.coordinates;
+      }
+    });
   }
 
-  Future<void> _handleDirections(PharmacyModel pharmacy) async {
+  Future<void> _handlePermissionRequest() async {
+    final locationService = ref.read(deviceLocationServiceProvider);
+    if (_locationStatus == DeviceLocationStatus.serviceDisabled) {
+      await locationService.openLocationSettings();
+    } else if (_locationStatus ==
+        DeviceLocationStatus.permissionPermanentlyDenied) {
+      await locationService.openAppSettings();
+    }
+    await _acquireGpsLocation(forceRefresh: true);
+  }
+
+  Future<void> _onFindPharmaciesPressed() async {
     HapticFeedback.lightImpact();
 
-    // 1. If direct Google Maps Grounding URI exists, launch it directly
-    if (pharmacy.mapsUri != null && pharmacy.mapsUri!.isNotEmpty) {
-      final opened = await _launchUri(pharmacy.mapsUri!);
-      if (opened) return;
-    }
-
-    if (!pharmacy.hasCoordinates) {
-      if (pharmacy.fullAddress.isNotEmpty) {
-        await Clipboard.setData(ClipboardData(text: pharmacy.fullAddress));
-        if (!mounted) return;
+    if (_userCoordinates == null) {
+      if (_locationStatus == DeviceLocationStatus.serviceDisabled) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
-              'Location details copied to clipboard: ${pharmacy.fullAddress}',
+              'Please enable device GPS / Location services to proceed.',
             ),
-            backgroundColor: AppColors.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
+      } else if (_locationStatus == DeviceLocationStatus.permissionDenied ||
+          _locationStatus ==
+              DeviceLocationStatus.permissionPermanentlyDenied) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location permission is required to find pharmacies near you.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        _acquireGpsLocation(forceRefresh: true);
       }
       return;
     }
 
-    final lat = pharmacy.latitude!.toStringAsFixed(6);
-    final lon = pharmacy.longitude!.toStringAsFixed(6);
-    final encodedLabel = Uri.encodeComponent(pharmacy.name);
+    // Direct Google Maps launch
+    final lat = _userCoordinates!.latitude.toStringAsFixed(6);
+    final lon = _userCoordinates!.longitude.toStringAsFixed(6);
 
-    // 1. Try native geo: intent first (opens Google Maps, Organic Maps, OsmAnd, etc.)
-    final geoUri = 'geo:$lat,$lon?q=$lat,$lon($encodedLabel)';
-    bool opened = await _launchUri(geoUri);
-
-    // 2. Fallback to universal HTTPS Google Maps directions/search URL
-    if (!opened) {
-      final webMapsUri =
-          'https://www.google.com/maps/search/?api=1&query=$lat,$lon';
-      opened = await _launchUri(webMapsUri);
-    }
-
-    if (!opened && mounted) {
-      final coordText = '$lat, $lon';
-      await Clipboard.setData(ClipboardData(text: coordText));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No map app available. Copied coordinates ($coordText) to clipboard.',
-          ),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
-  Future<void> _handleDirectionsToArea(double latVal, double lonVal) async {
-    HapticFeedback.lightImpact();
-    final lat = latVal.toStringAsFixed(6);
-    final lon = lonVal.toStringAsFixed(6);
-
-    // Try native geo: intent first to search for nearby pharmacies in installed maps app
+    // 1. Try native geo: intent first (opens installed Google Maps at coordinates with pharmacy search)
     final geoUri = 'geo:$lat,$lon?q=pharmacy';
     bool opened = await _launchUri(geoUri);
 
+    // 2. Fallback to universal HTTPS Google Maps search URL (opens in browser or Google Maps app)
     if (!opened) {
+      final zoom = _selectedRadiusMeters <= 5000
+          ? '14z'
+          : _selectedRadiusMeters <= 10000
+              ? '13z'
+              : '12z';
       final webMapsUri =
-          'https://www.google.com/maps/search/pharmacy/@$lat,$lon,13z';
+          'https://www.google.com/maps/search/pharmacy/@$lat,$lon,$zoom';
       opened = await _launchUri(webMapsUri);
     }
 
+    // 3. Fallback to clipboard if neither can be opened
     if (!opened && mounted) {
       final coordText = '$lat, $lon';
       await Clipboard.setData(ClipboardData(text: coordText));
@@ -155,9 +148,9 @@ class _NearbyPharmaciesScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'No map app available. Copied coordinates ($coordText) to clipboard.',
+            'No map app or browser available. Copied coordinates ($coordText) to clipboard.',
           ),
-          backgroundColor: AppColors.primary,
+          backgroundColor: const Color(0xFF075A70),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -165,21 +158,27 @@ class _NearbyPharmaciesScreenState
   }
 
   void _showDataAccuracyDialog() {
+    final strings = ref.read(appStringsProvider);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nearby Pharmacy Data & Safety Notice'),
-        content: const Text(
-          '• Data Sources: Nearby pharmacies are discovered dynamically using Gemini with Google Maps Grounding based on your device GPS coordinates. OpenStreetMap Overpass and Mapbox Search Box serve as resilient fallback discovery mechanisms.\n\n'
-          '• Attribution & Terms: Google Maps data is provided via Google Maps Grounding with direct links to Google Maps places. Fallback map data © OpenStreetMap contributors and © Mapbox.\n\n'
-          '• Coverage & Accuracy: Listings may be incomplete. Search radius does not guarantee all local establishments are captured.\n\n'
-          '• Licensing, Hours & Stock: Place listings do NOT verify DRAP or provincial retail pharmacy licensing. Operating hours do not guarantee the pharmacy is currently open, and place data never indicates medicine stock — always call ahead to confirm availability.',
-          style: TextStyle(fontSize: 13, height: 1.4),
+        title: Text(strings.pharmacyDiscoverySafety),
+        content: Text(
+          strings.isUrdu
+              ? '• حقیقی جی پی ایس کوآرڈینیٹس: تلاش آپ کے اصل مقام کے مطابق کی جاتی ہے۔\n\n'
+                '• گوگل میپس انٹیگریشن: تصدیق شدہ فارمیسیوں اور میڈیکل اسٹورز کی مکمل فہرست فراہم کی جاتی ہے۔\n\n'
+                '• تلاش کا فاصلہ: فاصلے کے اختیارات (5 کلومیٹر، 10 کلومیٹر، 25 کلومیٹر) آپ کی ترجیح کے مطابق ہیں۔\n\n'
+                '• لائسنس اور اوقات: نقشے پر آنے والی فہرست سے دوائیوں کی موجودگی یا اوقات کار کی حتمی تصدیق نہیں ہوتی، فون کر کے تصدیق کریں۔'
+              : '• Real GPS Coordinates: Searches are anchored to your real-time GPS location.\n\n'
+                '• Google Maps Integration: MedScan Pro uses external Google Maps to provide verified, comprehensive pharmacy and chemist listings without relying on incomplete volunteer datasets.\n\n'
+                '• Proximity Radius: Radius options (5 km, 10 km, 25 km) express your search preference. Google Maps ranks results based on road routes and live business status.\n\n'
+                '• Licensing, Hours & Stock: Map listings do NOT verify DRAP licensing, real-time medicine stock, or holiday operating hours. Always call ahead to verify availability.',
+          style: const TextStyle(fontSize: 13, height: 1.45),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Understood'),
+            child: Text(strings.understood),
           ),
         ],
       ),
@@ -188,31 +187,32 @@ class _NearbyPharmaciesScreenState
 
   String _formatRadiusKm(int meters) => '${(meters / 1000).round()} km';
 
+  String _formatCoordinate(double val, bool isLat) {
+    final dir = isLat ? (val >= 0 ? 'N' : 'S') : (val >= 0 ? 'E' : 'W');
+    return '${val.abs().toStringAsFixed(4)}° $dir';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(nearbyPharmaciesProvider);
-    final notifier = ref.read(nearbyPharmaciesProvider.notifier);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? MedScanTheme.surfaceCard : Colors.white;
     final borderColor = isDark
         ? MedScanTheme.borderSubtle
-        : const Color(0xFFE2E8F0);
+        : const Color(0xFFE2EBEB);
     final textPrimary = isDark
         ? MedScanTheme.textPrimary
-        : const Color(0xFF0F172A);
-    final textMuted = isDark ? MedScanTheme.textMuted : const Color(0xFF64748B);
+        : const Color(0xFF0D3B4C);
+    final textMuted = isDark
+        ? MedScanTheme.textMuted
+        : const Color(0xFF6B8B94);
 
     return Scaffold(
-      backgroundColor: isDark
-          ? MedScanTheme.background
-          : const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFF075A70),
       appBar: AppBar(
-        title: const Text(
-          'Nearby Pharmacies',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
+        backgroundColor: const Color(0xFF075A70),
+        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -221,1047 +221,847 @@ class _NearbyPharmaciesScreenState
             }
           },
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh Nearby Search',
-            onPressed:
-                state.status == NearbyPharmaciesViewStatus.loadingLocation
-                ? null
-                : () => notifier.discoverNearbyPharmacies(
-                    forceRefresh: true,
-                    forceLocationRefresh: true,
-                  ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.info_outline_rounded),
-            tooltip: 'Data & Safety Notice',
-            onPressed: _showDataAccuracyDialog,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // ── 1. Search & Radius Selector Header ───────────────────────────
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            color: isDark ? MedScanTheme.surface : Colors.white,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: notifier.setSearchQuery,
-                  decoration: InputDecoration(
-                    hintText: 'Filter nearby results by name or street...',
-                    hintStyle: TextStyle(color: textMuted, fontSize: 13),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              notifier.setSearchQuery('');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: isDark
-                        ? MedScanTheme.surfaceCard
-                        : const Color(0xFFF1F5F9),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.radar_rounded,
-                      size: 15,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Search radius:',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SizedBox(
-                        height: 32,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _radiusOptionsMeters.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(width: 8),
-                          itemBuilder: (context, idx) {
-                            final r = _radiusOptionsMeters[idx];
-                            final isSelected = r == state.radiusMeters;
-                            return ChoiceChip(
-                              label: Text(_formatRadiusKm(r)),
-                              selected: isSelected,
-                              onSelected:
-                                  state.status ==
-                                      NearbyPharmaciesViewStatus.loadingLocation
-                                  ? null
-                                  : (selected) {
-                                      if (selected && r != state.radiusMeters) {
-                                        notifier.discoverNearbyPharmacies(
-                                          newRadiusMeters: r,
-                                        );
-                                      }
-                                    },
-                              selectedColor: AppColors.primary,
-                              labelStyle: TextStyle(
-                                color: isSelected ? Colors.white : textPrimary,
-                                fontSize: 11.5,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
-                              backgroundColor: isDark
-                                  ? MedScanTheme.surfaceCard
-                                  : const Color(0xFFF1F5F9),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // ── Diagnostic Banner in Debug Mode ONLY (§Requirement 1) ───────
-          if (kDebugMode && state.userCoordinates != null)
-            _buildDebugDiagnosticBanner(state, isDark, textMuted),
-
-          // ── 2. Data Accuracy & Safety Disclaimer (§Phase 6) ──────────────
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              color: MedScanTheme.stateReference.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: MedScanTheme.stateReference.withValues(alpha: 0.3),
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.info_outline_rounded,
-                  color: MedScanTheme.stateReference,
-                  size: 17,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    state.activeDataSource == 'gemini_google_maps'
-                        ? 'Places grounded with Google Maps. Listings do not verify DRAP licensing, open status, or live medicine stock. Straight-line distances shown when available.'
-                        : (state.activeDataSource == 'mapbox'
-                            ? 'Map data © Mapbox © OpenStreetMap. Listings may be incomplete and do not verify DRAP licensing, open status, or medicine stock. Straight-line distances are shown.'
-                            : 'Map data © OpenStreetMap contributors. Listings may be incomplete or outdated and do not verify DRAP licensing, open status, or medicine stock. Straight-line distances are shown.'),
-                    style: TextStyle(
-                      fontSize: 11.2,
-                      height: 1.35,
-                      color: isDark
-                          ? MedScanTheme.textSecondary
-                          : const Color(0xFF334155),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── 3. Stale Cache Banner (if displaying cached fallback after network error) ──
-          if (state.isStaleCache &&
-              state.cacheNotice != null &&
-              state.cacheNotice!.isNotEmpty)
+        titleSpacing: 0,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Container(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
-                ),
+                color: Colors.white.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.history_rounded,
-                    color: Color(0xFFD97706),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      state.cacheNotice!,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF92400E),
+              child: const Icon(
+                Icons.medication_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'MedScan Pro',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: Container(
+        decoration: BoxDecoration(
+          color: isDark ? MedScanTheme.background : const Color(0xFFEDF6F6),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── 1. Hero Artwork: Store Building, Titles & Folded Map ──
+                _buildHeroHeader(textPrimary: textPrimary, textMuted: textMuted),
+                const SizedBox(height: 16),
+
+                // ── 2. Your Location Card ─────────────────────────────────
+                _buildLocationCard(
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textPrimary: textPrimary,
+                  textMuted: textMuted,
+                ),
+                const SizedBox(height: 12),
+
+                // ── 3. Search Radius Card ─────────────────────────────────
+                _buildRadiusCard(
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textPrimary: textPrimary,
+                  textMuted: textMuted,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 18),
+
+                // ── 4. Prominent Pill Button: Search Pharmacies ───────────
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    key: const Key('btn_find_pharmacies'),
+                    onPressed: _isDetectingLocation ? null : _onFindPharmaciesPressed,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF075A70),
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          const Color(0xFF075A70).withValues(alpha: 0.6),
+                      disabledForegroundColor: Colors.white,
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
                       ),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_isDetectingLocation)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          const Icon(Icons.search_rounded, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          _isDetectingLocation
+                              ? 'Acquiring GPS...'
+                              : 'Search Pharmacies',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+                const SizedBox(height: 14),
 
-          // ── 4. Main Body States ──────────────────────────────────────────
-          Expanded(
-            child: _buildBodyForState(
-              state: state,
-              notifier: notifier,
-              cardBg: cardBg,
-              borderColor: borderColor,
-              textPrimary: textPrimary,
-              textMuted: textMuted,
+                // ── 5. About Results Informational Card ───────────────────
+                _buildAboutResultsCard(
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textPrimary: textPrimary,
+                  textMuted: textMuted,
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDebugDiagnosticBanner(
-    NearbyPharmaciesState state,
-    bool isDark,
-    Color textMuted,
-  ) {
-    final lat = state.userCoordinates?.latitude.toStringAsFixed(5) ?? 'N/A';
-    final lon = state.userCoordinates?.longitude.toStringAsFixed(5) ?? 'N/A';
-    final radiusStr = _formatRadiusKm(state.radiusMeters);
-    final provider =
-        state.resolvedProviderName ?? state.activeDataSource.toUpperCase();
-    final latency = state.requestDurationMs != null
-        ? '${state.requestDurationMs} ms'
-        : 'In-flight / N/A';
-    final status = state.httpStatus ?? 'Ready';
-    final count = state.pharmacies.length;
-
-    return Container(
-      key: const Key('nearby_pharmacies_debug_diagnostic_banner'),
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-          width: 1,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'DEBUG DIAGNOSTIC',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Text(
-                'Dev only • Hidden in Release',
-                style: TextStyle(fontSize: 10, color: textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            children: [
-              _buildDiagnosticItem(
-                Icons.gps_fixed_rounded,
-                'Coords',
-                '$lat, $lon',
-                textMuted,
-              ),
-              _buildDiagnosticItem(
-                Icons.radar_rounded,
-                'Radius',
-                radiusStr,
-                textMuted,
-              ),
-              _buildDiagnosticItem(
-                Icons.dns_rounded,
-                'Provider',
-                provider,
-                textMuted,
-              ),
-              _buildDiagnosticItem(
-                Icons.timer_outlined,
-                'Latency',
-                latency,
-                textMuted,
-              ),
-              _buildDiagnosticItem(
-                Icons.http_rounded,
-                'HTTP Status',
-                status,
-                textMuted,
-              ),
-              _buildDiagnosticItem(
-                Icons.local_pharmacy_rounded,
-                'Results',
-                '$count found',
-                textMuted,
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
-  Widget _buildDiagnosticItem(
-    IconData icon,
-    String label,
-    String value,
-    Color textMuted,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+  /// Exact Hero Layout from screenshot:
+  /// - Pharmacy Store building (with cross sign, awning, door, windows)
+  /// - "Find Nearby Pharmacies" headline
+  /// - "Search for pharmacies and medical stores near your current location."
+  /// - Folded map with prominent red location pin and white medical cross
+  Widget _buildHeroHeader({
+    required Color textPrimary,
+    required Color textMuted,
+  }) {
+    return Column(
       children: [
-        Icon(icon, size: 12, color: textMuted),
-        const SizedBox(width: 4),
-        Text(
-          '$label: ',
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: textMuted,
+        const SizedBox(height: 8),
+        // 3D Pharmacy Store Building Icon
+        Center(
+          child: Container(
+            width: 90,
+            height: 80,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF075A70).withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: CustomPaint(
+              painter: _PharmacyStoreBuildingPainter(),
+            ),
           ),
         ),
+        const SizedBox(height: 12),
+
+        // Main Title
         Text(
-          value,
-          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+          'Find Nearby Pharmacies',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+            letterSpacing: -0.2,
+          ),
+        ),
+        const SizedBox(height: 4),
+
+        // Subtitle
+        Text(
+          'Search for pharmacies and medical stores\nnear your current location.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: textMuted,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Folded Map with Red Pin & Scenery
+        SizedBox(
+          height: 95,
+          child: CustomPaint(
+            painter: _FoldedMapPinPainter(),
+            size: const Size(double.infinity, 95),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildBodyForState({
-    required NearbyPharmaciesState state,
-    required NearbyPharmaciesNotifier notifier,
+  /// Card 1: Your Location
+  Widget _buildLocationCard({
     required Color cardBg,
     required Color borderColor,
     required Color textPrimary,
     required Color textMuted,
   }) {
-    switch (state.status) {
-      case NearbyPharmaciesViewStatus.initial:
-      case NearbyPharmaciesViewStatus.loadingLocation:
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const CircularProgressIndicator(color: AppColors.primary),
-                const SizedBox(height: 18),
-                Text(
-                  'Getting Your Current Location...',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Requesting foreground device GPS coordinates to find real pharmacies near you.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: textMuted),
-                ),
-              ],
+    // 1. Permission Denied
+    if (_locationStatus == DeviceLocationStatus.permissionDenied ||
+        _locationStatus == DeviceLocationStatus.permissionPermanentlyDenied) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.location_off_rounded,
+                color: Color(0xFFEF4444),
+                size: 20,
+              ),
             ),
-          ),
-        );
-
-      case NearbyPharmaciesViewStatus.loadingPharmacies:
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const CircularProgressIndicator(color: AppColors.primary),
-                const SizedBox(height: 18),
-                Text(
-                  'Searching Nearby Pharmacies (${_formatRadiusKm(state.radiusMeters)})...',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Querying OpenStreetMap Overpass service around your location.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: textMuted),
-                ),
-              ],
-            ),
-          ),
-        );
-
-      case NearbyPharmaciesViewStatus.locationServiceDisabled:
-        return _buildActionableStatusCard(
-          icon: Icons.location_disabled_rounded,
-          iconColor: const Color(0xFFD97706),
-          title: 'Location Services Disabled',
-          message: state.errorMessage.isNotEmpty
-              ? state.errorMessage
-              : 'Device GPS/Location services are turned off. Please enable Location in your phone settings.',
-          primaryLabel: 'Enable Location Services',
-          onPrimary: () async {
-            await ref
-                .read(deviceLocationServiceProvider)
-                .openLocationSettings();
-          },
-          secondaryLabel: 'Retry Search',
-          onSecondary: () =>
-              notifier.discoverNearbyPharmacies(forceRefresh: true),
-          textPrimary: textPrimary,
-          textMuted: textMuted,
-        );
-
-      case NearbyPharmaciesViewStatus.locationPermissionDenied:
-        return _buildActionableStatusCard(
-          icon: Icons.location_off_rounded,
-          iconColor: const Color(0xFFD97706),
-          title: 'Location Permission Required',
-          message: state.errorMessage.isNotEmpty
-              ? state.errorMessage
-              : 'MedScan Pro requires foreground location permission to find pharmacies near your current position.',
-          primaryLabel: 'Grant Location Permission',
-          onPrimary: () =>
-              notifier.discoverNearbyPharmacies(forceRefresh: true),
-          textPrimary: textPrimary,
-          textMuted: textMuted,
-        );
-
-      case NearbyPharmaciesViewStatus.locationPermissionPermanentlyDenied:
-        return _buildActionableStatusCard(
-          icon: Icons.lock_outline_rounded,
-          iconColor: const Color(0xFFDC2626),
-          title: 'Location Permission Blocked',
-          message: state.errorMessage.isNotEmpty
-              ? state.errorMessage
-              : 'Location permission is permanently denied. Please open App Settings and allow Location access while using the app.',
-          primaryLabel: 'Open App Settings',
-          onPrimary: () async {
-            await ref.read(deviceLocationServiceProvider).openAppSettings();
-          },
-          secondaryLabel: 'Retry After Enabling',
-          onSecondary: () =>
-              notifier.discoverNearbyPharmacies(forceRefresh: true),
-          textPrimary: textPrimary,
-          textMuted: textMuted,
-        );
-
-      case NearbyPharmaciesViewStatus.locationTimeout:
-        return _buildActionableStatusCard(
-          icon: Icons.gps_off_rounded,
-          iconColor: const Color(0xFFD97706),
-          title: 'GPS Signal Timed Out',
-          message: state.errorMessage.isNotEmpty
-              ? state.errorMessage
-              : 'Could not acquire a GPS fix in time. Please check that Location is set to High Accuracy and try again.',
-          primaryLabel: 'Retry Location',
-          onPrimary: () =>
-              notifier.discoverNearbyPharmacies(forceRefresh: true),
-          textPrimary: textPrimary,
-          textMuted: textMuted,
-        );
-
-      case NearbyPharmaciesViewStatus.networkOrApiError:
-        final (
-          errorIcon,
-          errorColor,
-          defaultErrText,
-        ) = switch (state.errorType) {
-          OverpassErrorType.timeout => (
-            Icons.timer_off_outlined,
-            const Color(0xFFD97706),
-            'The OpenStreetMap Overpass request timed out. The public map server may be busy — try a 5 km radius or tap Retry.',
-          ),
-          OverpassErrorType.rateLimited => (
-            Icons.hourglass_top_rounded,
-            const Color(0xFFD97706),
-            'The public OpenStreetMap Overpass server is temporarily rate-limiting requests (HTTP 429). Please wait 15–30 seconds and tap Retry.',
-          ),
-          OverpassErrorType.serverUnavailable => (
-            Icons.dns_rounded,
-            const Color(0xFFD97706),
-            'The public OpenStreetMap Overpass server is temporarily overloaded. Please tap Retry in a few seconds.',
-          ),
-          OverpassErrorType.offline => (
-            Icons.wifi_off_rounded,
-            const Color(0xFFDC2626),
-            'Unable to reach the OpenStreetMap server. Please check your Wi-Fi or mobile data connection and tap Retry.',
-          ),
-          _ => (
-            Icons.cloud_off_rounded,
-            const Color(0xFFDC2626),
-            'Could not complete the OpenStreetMap Overpass pharmacy query. Please tap Retry.',
-          ),
-        };
-
-        return _buildActionableStatusCard(
-          icon: errorIcon,
-          iconColor: errorColor,
-          title: 'Unable to Load Nearby Pharmacies',
-          message: state.errorMessage.isNotEmpty
-              ? state.errorMessage
-              : defaultErrText,
-          primaryLabel: 'Retry Search',
-          onPrimary: () =>
-              notifier.discoverNearbyPharmacies(forceRefresh: true),
-          secondaryLabel: state.radiusMeters > 5000
-              ? 'Try Smaller Radius (5 km)'
-              : null,
-          onSecondary: state.radiusMeters > 5000
-              ? () => notifier.discoverNearbyPharmacies(
-                  newRadiusMeters: 5000,
-                  forceRefresh: true,
-                )
-              : null,
-          textPrimary: textPrimary,
-          textMuted: textMuted,
-        );
-
-      case NearbyPharmaciesViewStatus.empty:
-        return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.search_off_rounded, size: 52, color: textMuted),
-                const SizedBox(height: 14),
-                Text(
-                  'No Mapped Pharmacies Within ${_formatRadiusKm(state.radiusMeters)}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  state.isQuotaExhausted
-                      ? 'Gemini Google Maps Grounding rate limit or quota is exhausted (HTTP 429). Falling back to OpenStreetMap, which returned no entries within ${_formatRadiusKm(state.radiusMeters)}. Please verify your project quota and billing in Google AI Studio or Google Cloud Console.'
-                      : (state.geminiFallbackReason != null
-                          ? 'No pharmacies discovered within ${_formatRadiusKm(state.radiusMeters)}. Gemini Google Maps Grounding fell back (${state.geminiFallbackReason}) and ${state.resolvedProviderName ?? "fallback map service"} returned 0 entries. Map coverage in some areas may be incomplete.'
-                          : 'OpenStreetMap returned no entries tagged as a pharmacy within ${_formatRadiusKm(state.radiusMeters)} of your current location. Map coverage in some areas may be incomplete.'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: textMuted, height: 1.4),
-                ),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    if (state.radiusMeters < 10000)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: const Icon(Icons.radar_rounded, size: 18),
-                        label: const Text('Expand Search to 10 km'),
-                        onPressed: () => notifier.discoverNearbyPharmacies(
-                          newRadiusMeters: 10000,
-                        ),
-                      ),
-                    if (state.radiusMeters < 25000)
-                      OutlinedButton.icon(
-                        icon: const Icon(
-                          Icons.travel_explore_rounded,
-                          size: 18,
-                        ),
-                        label: const Text('Search Within 25 km'),
-                        onPressed: () => notifier.discoverNearbyPharmacies(
-                          newRadiusMeters: 25000,
-                        ),
-                      ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.map_rounded, size: 18),
-                      label: const Text('Search in External Maps'),
-                      onPressed: state.userCoordinates != null
-                          ? () => _handleDirectionsToArea(
-                              state.userCoordinates!.latitude,
-                              state.userCoordinates!.longitude,
-                            )
-                          : null,
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Retry'),
-                      onPressed: () =>
-                          notifier.discoverNearbyPharmacies(forceRefresh: true),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-
-      case NearbyPharmaciesViewStatus.loaded:
-        final filtered = state.filteredPharmacies;
-        if (filtered.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(28),
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.filter_alt_off_rounded,
-                    size: 46,
-                    color: textMuted,
-                  ),
-                  const SizedBox(height: 12),
                   Text(
-                    'No Pharmacies Match "${state.searchQuery}"',
-                    textAlign: TextAlign.center,
+                    'Location Permission Required',
                     style: TextStyle(
+                      fontSize: 13.5,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15,
                       color: textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      notifier.setSearchQuery('');
-                    },
-                    child: const Text('Clear Filter'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Found ${filtered.length} pharmac${filtered.length == 1 ? "y" : "ies"} within ${_formatRadiusKm(state.radiusMeters)} (sorted nearest first)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: textMuted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 2),
                   Text(
-                    state.activeDataSource == 'gemini_google_maps'
-                        ? 'Grounded with Google Maps'
-                        : (state.activeDataSource == 'mapbox'
-                            ? '© Mapbox © OpenStreetMap'
-                            : '© OpenStreetMap'),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
-                    ),
+                    'Tap to grant permission to find nearby stores',
+                    style: TextStyle(fontSize: 11.5, color: textMuted),
                   ),
                 ],
               ),
             ),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                itemCount: filtered.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 12),
-                itemBuilder: (context, idx) {
-                  return _buildPharmacyCard(
-                    item: filtered[idx],
-                    cardBg: cardBg,
-                    borderColor: borderColor,
-                    textPrimary: textPrimary,
-                    textMuted: textMuted,
-                  );
-                },
+            TextButton(
+              onPressed: _handlePermissionRequest,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF075A70),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
+              child: Text(ref.read(appStringsProvider).allowLocationAccess, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
             ),
           ],
-        );
+        ),
+      );
     }
+
+    // 2. Services Disabled
+    if (_locationStatus == DeviceLocationStatus.serviceDisabled) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.gps_off_rounded,
+                color: Color(0xFFF59E0B),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Location Services Disabled',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Please enable GPS in device settings',
+                    style: TextStyle(fontSize: 11.5, color: textMuted),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: _handlePermissionRequest,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFF59E0B),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(ref.read(appStringsProvider).enableLocationServices, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 3. Normal State (Detecting or Acquired)
+    final hasCoords = _userCoordinates != null && _userCoordinates!.isValid;
+    final latText = hasCoords ? _formatCoordinate(_userCoordinates!.latitude, true) : '';
+    final lonText = hasCoords ? _formatCoordinate(_userCoordinates!.longitude, false) : '';
+    final coordsSubtitle = hasCoords
+        ? 'Using your device\'s current location ($latText, $lonText)'
+        : 'Using your device\'s current location';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Left teal pin badge
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF075A70).withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.location_on_rounded,
+              color: Color(0xFF075A70),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+
+          // Title & subtitle
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your Location',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  coordsSubtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Right Status Checkmark or Loading
+          if (_isDetectingLocation)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Color(0xFF075A70),
+              ),
+            )
+          else
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Color(0xFF22C55E),
+              size: 22,
+            ),
+        ],
+      ),
+    );
   }
 
-  Widget _buildPharmacyCard({
-    required PharmacyModel item,
+  /// Card 2: Search Radius
+  Widget _buildRadiusCard({
     required Color cardBg,
     required Color borderColor,
     required Color textPrimary,
     required Color textMuted,
+    required bool isDark,
   }) {
-    final hasAddress = item.fullAddress.trim().isNotEmpty;
-    final hasHours = item.operatingHours.trim().isNotEmpty;
-
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
-        boxShadow: MedScanTheme.cardShadow,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Header Row: Pharmacy Name & Grounding / Distance Badge
+          // Header Row
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(9),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: item.isGroundedWithGoogleMaps
-                      ? const Color(0xFF4285F4).withValues(alpha: 0.12)
-                      : (item.hasCoordinates
-                          ? AppColors.primary.withValues(alpha: 0.10)
-                          : const Color(0xFFF59E0B).withValues(alpha: 0.12)),
-                  borderRadius: BorderRadius.circular(10),
+                  color: const Color(0xFF075A70).withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  item.isGroundedWithGoogleMaps
-                      ? Icons.map_rounded
-                      : Icons.local_pharmacy_rounded,
-                  color: item.isGroundedWithGoogleMaps
-                      ? const Color(0xFF1A73E8)
-                      : (item.hasCoordinates
-                          ? AppColors.primary
-                          : const Color(0xFFD97706)),
+                child: const Icon(
+                  Icons.search_rounded,
+                  color: Color(0xFF075A70),
                   size: 20,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.name,
+                      'Search Radius',
                       style: TextStyle(
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        fontSize: 15.5,
                         color: textPrimary,
                       ),
                     ),
-                    if (item.chainName.isNotEmpty &&
-                        item.chainName.toLowerCase() !=
-                            item.name.toLowerCase()) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Operator / Brand: ${item.chainName}',
-                        style: TextStyle(fontSize: 12, color: textMuted),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Find pharmacies within a selected distance.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: textMuted,
                       ),
-                    ],
-                    if (item.licenseNumber.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'Lic: ${item.licenseNumber}',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF059669),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: item.isGroundedWithGoogleMaps
-                      ? const Color(0xFF4285F4).withValues(alpha: 0.12)
-                      : (item.hasCoordinates
-                          ? AppColors.primary.withValues(alpha: 0.12)
-                          : const Color(0xFFFEF3C7)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  item.isGroundedWithGoogleMaps
-                      ? (item.hasDistance
-                          ? item.shortDistanceLabel
-                          : 'Google Maps')
-                      : item.accuracyBadgeLabel,
-                  style: TextStyle(
-                    color: item.isGroundedWithGoogleMaps
-                        ? const Color(0xFF1A73E8)
-                        : (item.hasCoordinates
-                            ? AppColors.primary
-                            : const Color(0xFFB45309)),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // 2. Address Details
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.location_on_outlined, size: 15, color: textMuted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  hasAddress
-                      ? item.fullAddress
-                      : (item.isGroundedWithGoogleMaps
-                          ? 'Place verified via Google Maps Grounding'
-                          : (item.hasCoordinates
-                              ? 'Address details not listed in OpenStreetMap (${item.latitude!.toStringAsFixed(4)}, ${item.longitude!.toStringAsFixed(4)})'
-                              : 'Address details pending coordinates')),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: hasAddress
-                        ? textPrimary
-                        : textMuted.withValues(alpha: 0.85),
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // 3. Recorded Opening Hours (only if present; never claims 'Open now')
-          if (hasHours) ...[
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.schedule_rounded, size: 15, color: textMuted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Recorded hours: ${item.operatingHours} (confirm current status directly)',
-                    style: TextStyle(fontSize: 12, color: textMuted),
-                  ),
-                ),
-              ],
-            ),
-          ],
-
-          // 4. Phone Number (only if present in OSM tags)
-          if (item.hasValidPhone) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Icon(Icons.phone_outlined, size: 15, color: textMuted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${item.phone} • Call to confirm medicine availability',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-
           const SizedBox(height: 14),
 
-          // 5. Action Buttons: Directions / Copy Address + Call (ONLY if valid phone exists)
+          // Radius chips row: 5 km, 10 km, 25 km
           Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _handleDirections(item),
-                  icon: Icon(
-                    item.isGroundedWithGoogleMaps
-                        ? Icons.map_rounded
-                        : (item.hasCoordinates
-                            ? Icons.directions_rounded
-                            : Icons.content_copy_rounded),
-                    size: 16,
-                  ),
-                  label: Text(
-                    item.isGroundedWithGoogleMaps
-                        ? 'Open in Maps'
-                        : item.directionsButtonLabel,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textPrimary,
-                    side: BorderSide(color: borderColor),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-              if (item.hasValidPhone) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _handleCallPharmacy(item),
-                    icon: const Icon(Icons.phone_rounded, size: 16),
-                    label: const Text(
-                      'Call',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
+            children: _radiusOptions.map((radius) {
+              final isSelected = radius == _selectedRadiusMeters;
+              final kmLabel = _formatRadiusKm(radius);
+
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedRadiusMeters = radius;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? const Color(0xFF075A70)
+                            : (isDark
+                                ? MedScanTheme.surface
+                                : const Color(0xFFE8F3F3)),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFF075A70)
+                              : const Color(0xFFD4E6E6),
+                          width: 1.0,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            kmLabel,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Colors.white
+                                  : const Color(0xFF075A70),
+                            ),
+                          ),
+                          if (isSelected) ...[
+                            const SizedBox(width: 5),
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              color: Colors.white,
+                              size: 15,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ],
-            ],
+              );
+            }).toList(),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildActionableStatusCard({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String message,
-    required String primaryLabel,
-    required VoidCallback onPrimary,
-    String? secondaryLabel,
-    VoidCallback? onSecondary,
+  /// Card 3: About Results
+  Widget _buildAboutResultsCard({
+    required Color cardBg,
+    required Color borderColor,
     required Color textPrimary,
     required Color textMuted,
   }) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+    return InkWell(
+      onTap: _showDataAccuracyDialog,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 42, color: iconColor),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
-                color: textPrimary,
+              padding: const EdgeInsets.all(4),
+              child: const Icon(
+                Icons.info_outline_rounded,
+                color: Color(0xFF075A70),
+                size: 20,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: textMuted, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'About Results',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Pharmacies are found from OpenStreetMap (community-provided, free data). Coverage may be limited in some areas.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: textMuted,
+                    ),
+                  ),
+                ],
               ),
-              onPressed: onPrimary,
-              child: Text(
-                primaryLabel,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
             ),
-            if (secondaryLabel != null && onSecondary != null) ...[
-              const SizedBox(height: 10),
-              TextButton(onPressed: onSecondary, child: Text(secondaryLabel)),
-            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// Custom Painter for the 3D Pharmacy Store Building Icon
+class _PharmacyStoreBuildingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Roof billboard with medical cross
+    final signRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(w * 0.5, h * 0.22), width: w * 0.38, height: h * 0.24),
+      const Radius.circular(6),
+    );
+    final signPaint = Paint()..color = const Color(0xFFE2F3F3);
+    canvas.drawRRect(signRect, signPaint);
+
+    final signBorderPaint = Paint()
+      ..color = const Color(0xFF075A70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawRRect(signRect, signBorderPaint);
+
+    // Green medical cross inside billboard
+    final crossPaint = Paint()..color = const Color(0xFF10B981);
+    canvas.drawRect(
+      Rect.fromCenter(center: Offset(w * 0.5, h * 0.22), width: 6, height: 14),
+      crossPaint,
+    );
+    canvas.drawRect(
+      Rect.fromCenter(center: Offset(w * 0.5, h * 0.22), width: 14, height: 6),
+      crossPaint,
+    );
+
+    // Store walls
+    final wallRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.15, h * 0.44, w * 0.7, h * 0.5),
+      const Radius.circular(4),
+    );
+    final wallPaint = Paint()..color = const Color(0xFFE8F4F4);
+    canvas.drawRRect(wallRect, wallPaint);
+
+    // Store door & window
+    final doorRect = Rect.fromLTWH(w * 0.42, h * 0.62, w * 0.16, h * 0.32);
+    canvas.drawRect(doorRect, Paint()..color = const Color(0xFF075A70));
+
+    final windowRect = Rect.fromLTWH(w * 0.22, h * 0.62, w * 0.14, h * 0.22);
+    canvas.drawRect(windowRect, Paint()..color = const Color(0xFFBCE3E3));
+
+    // Awning with alternating teal and cyan stripes
+    final awningPath = Path()
+      ..moveTo(w * 0.10, h * 0.52)
+      ..lineTo(w * 0.16, h * 0.38)
+      ..lineTo(w * 0.84, h * 0.38)
+      ..lineTo(w * 0.90, h * 0.52)
+      ..close();
+    canvas.drawPath(awningPath, Paint()..color = const Color(0xFF075A70));
+
+    // Scalloped / striped details
+    final stripeCount = 5;
+    final stripeWidth = (w * 0.74) / stripeCount;
+    for (int i = 0; i < stripeCount; i++) {
+      if (i % 2 == 1) {
+        final x1 = w * 0.13 + i * stripeWidth;
+        final stripePath = Path()
+          ..moveTo(x1, h * 0.52)
+          ..lineTo(x1 + 3, h * 0.38)
+          ..lineTo(x1 + stripeWidth - 3, h * 0.38)
+          ..lineTo(x1 + stripeWidth, h * 0.52)
+          ..close();
+        canvas.drawPath(stripePath, Paint()..color = const Color(0xFF4DB6AC));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Custom Painter for the Folded Map with Red Pin & Surrounding Scenery
+class _FoldedMapPinPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w * 0.5;
+
+    // 1. Pale background city skyline silhouette
+    final cityPaint = Paint()..color = const Color(0xFFD7EBEB).withValues(alpha: 0.6);
+    canvas.drawRect(Rect.fromLTWH(cx - 100, h * 0.15, 24, h * 0.5), cityPaint);
+    canvas.drawRect(Rect.fromLTWH(cx - 72, h * 0.25, 28, h * 0.4), cityPaint);
+    canvas.drawRect(Rect.fromLTWH(cx + 44, h * 0.20, 26, h * 0.45), cityPaint);
+    canvas.drawRect(Rect.fromLTWH(cx + 74, h * 0.12, 22, h * 0.53), cityPaint);
+
+    // 2. Soft flanking trees (left and right)
+    final treeTrunkPaint = Paint()..color = const Color(0xFF8BA5A5);
+    final treeFoliagePaint = Paint()..color = const Color(0xFFA5D6A7);
+
+    // Left tree
+    canvas.drawRect(Rect.fromLTWH(cx - 130, h * 0.4, 6, 25), treeTrunkPaint);
+    canvas.drawCircle(Offset(cx - 127, h * 0.35), 20, treeFoliagePaint);
+
+    // Right tree
+    canvas.drawRect(Rect.fromLTWH(cx + 124, h * 0.4, 6, 25), treeTrunkPaint);
+    canvas.drawCircle(Offset(cx + 127, h * 0.35), 20, treeFoliagePaint);
+
+    // 3. Folded 3D map in mint green with perspective folds (4 panels)
+    final mapY = h * 0.56;
+    final mapH = 34.0;
+    final foldW = 44.0;
+
+    final p1 = Offset(cx - foldW * 2, mapY + 6);
+    final p2 = Offset(cx - foldW, mapY - 6);
+    final p3 = Offset(cx, mapY + 6);
+    final p4 = Offset(cx + foldW, mapY - 6);
+    final p5 = Offset(cx + foldW * 2, mapY + 6);
+
+    // Panel 1 (left up-slope)
+    final panel1 = Path()
+      ..moveTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..lineTo(p2.dx, p2.dy + mapH)
+      ..lineTo(p1.dx, p1.dy + mapH)
+      ..close();
+    canvas.drawPath(panel1, Paint()..color = const Color(0xFFC8E6C9));
+
+    // Panel 2 (left center down-slope)
+    final panel2 = Path()
+      ..moveTo(p2.dx, p2.dy)
+      ..lineTo(p3.dx, p3.dy)
+      ..lineTo(p3.dx, p3.dy + mapH)
+      ..lineTo(p2.dx, p2.dy + mapH)
+      ..close();
+    canvas.drawPath(panel2, Paint()..color = const Color(0xFFA5D6A7));
+
+    // Panel 3 (right center up-slope)
+    final panel3 = Path()
+      ..moveTo(p3.dx, p3.dy)
+      ..lineTo(p4.dx, p4.dy)
+      ..lineTo(p4.dx, p4.dy + mapH)
+      ..lineTo(p3.dx, p3.dy + mapH)
+      ..close();
+    canvas.drawPath(panel3, Paint()..color = const Color(0xFFC8E6C9));
+
+    // Panel 4 (right down-slope)
+    final panel4 = Path()
+      ..moveTo(p4.dx, p4.dy)
+      ..lineTo(p5.dx, p5.dy)
+      ..lineTo(p5.dx, p5.dy + mapH)
+      ..lineTo(p4.dx, p4.dy + mapH)
+      ..close();
+    canvas.drawPath(panel4, Paint()..color = const Color(0xFFA5D6A7));
+
+    // White outline border for folded map
+    final mapBorder = Path()
+      ..moveTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..lineTo(p3.dx, p3.dy)
+      ..lineTo(p4.dx, p4.dy)
+      ..lineTo(p5.dx, p5.dy)
+      ..lineTo(p5.dx, p5.dy + mapH)
+      ..lineTo(p4.dx, p4.dy + mapH)
+      ..lineTo(p3.dx, p3.dy + mapH)
+      ..lineTo(p2.dx, p2.dy + mapH)
+      ..lineTo(p1.dx, p1.dy + mapH)
+      ..close();
+    canvas.drawPath(
+      mapBorder,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // Subtle road grid on map
+    final roadPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawLine(
+      Offset(cx - foldW * 1.5, mapY + mapH * 0.5),
+      Offset(cx + foldW * 1.5, mapY + mapH * 0.5),
+      roadPaint,
+    );
+
+    // 4. Red Map Location Pin in the center of the folded map
+    final pinTip = Offset(cx, mapY + 12);
+    final pinHeadCenter = Offset(cx, mapY - 14);
+    final pinRadius = 16.0;
+
+    // Ground shadow under pin tip
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(pinTip.dx, pinTip.dy + 2), width: 14, height: 6),
+      Paint()..color = Colors.black.withValues(alpha: 0.2),
+    );
+
+    // Pin shape
+    final pinPath = Path()
+      ..moveTo(pinTip.dx, pinTip.dy)
+      ..quadraticBezierTo(
+        pinTip.dx - pinRadius * 0.9,
+        pinHeadCenter.dy + 8,
+        pinHeadCenter.dx - pinRadius,
+        pinHeadCenter.dy,
+      )
+      ..arcTo(
+        Rect.fromCircle(center: pinHeadCenter, radius: pinRadius),
+        math.pi,
+        math.pi,
+        false,
+      )
+      ..quadraticBezierTo(
+        pinTip.dx + pinRadius * 0.9,
+        pinHeadCenter.dy + 8,
+        pinTip.dx,
+        pinTip.dy,
+      )
+      ..close();
+
+    // Fill pin in vibrant red
+    canvas.drawPath(pinPath, Paint()..color = const Color(0xFFEF4444));
+
+    // Crisp white medical cross inside pin head
+    final pinCrossPaint = Paint()..color = Colors.white;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: pinHeadCenter, width: 4.5, height: 14),
+        const Radius.circular(1.5),
+      ),
+      pinCrossPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: pinHeadCenter, width: 14, height: 4.5),
+        const Radius.circular(1.5),
+      ),
+      pinCrossPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

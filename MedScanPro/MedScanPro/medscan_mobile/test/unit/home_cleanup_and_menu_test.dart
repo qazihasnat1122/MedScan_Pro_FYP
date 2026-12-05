@@ -55,7 +55,7 @@ void main() {
 
       // Section 2: SAFETY (misleading 'Medicine Safety' removed)
       expect(find.text('Medicine Safety'), findsNothing);
-      expect(find.text('Safety Alerts'), findsOneWidget);
+      expect(find.text('Safety Alerts & Recalls'), findsOneWidget);
       expect(find.text('Find Pharmacy'), findsOneWidget);
 
       // Section 3: HEALTH & EMERGENCY
@@ -265,8 +265,8 @@ void main() {
       expect(find.text('No Active Doses'), findsOneWidget);
 
       // Remaining secondary tools present
-      expect(find.text('My Prescription'), findsOneWidget);
-      expect(find.text('Safety Alerts'), findsOneWidget);
+      expect(find.text('My Prescriptions'), findsOneWidget);
+      expect(find.text('Safety Alerts & Recalls'), findsWidgets);
       expect(find.text('Check Price'), findsOneWidget);
       expect(find.text('Find Pharmacy'), findsOneWidget);
 

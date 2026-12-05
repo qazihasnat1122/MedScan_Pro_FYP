@@ -105,10 +105,10 @@ class _ScansHistoryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF00897B);
     final historyAsync = ref.watch(verificationHistoryProvider);
     final records = historyAsync.value ?? [];
-    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final cardBg = Theme.of(context).cardColor;
@@ -210,31 +210,45 @@ class _ScansHistoryTab extends ConsumerWidget {
             ),
             title: Text(
               item.medicineName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 14.5,
                 color: textPrimary,
               ),
             ),
-            subtitle: Text(
-              '${item.verifiedAt.day}/${item.verifiedAt.month}/${item.verifiedAt.year} • Batch: ${item.batchNumber.isNotEmpty ? item.batchNumber : "N/A"}',
-              style: TextStyle(color: textMuted, fontSize: 12),
-            ),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: badgeColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: badgeColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10.5,
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 2),
+                Text(
+                  '${item.verifiedAt.day}/${item.verifiedAt.month}/${item.verifiedAt.year} • Batch: ${item.batchNumber.isNotEmpty ? item.batchNumber : "N/A"}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: textMuted, fontSize: 12),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: badgeColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ),
+              ],
             ),
             children: [
               Padding(
@@ -357,6 +371,7 @@ class _PrescriptionsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF00897B);
     final prescriptionsAsync = ref.watch(userPrescriptionsProvider);
     final prescriptions = prescriptionsAsync.value ?? [];
@@ -375,7 +390,7 @@ class _PrescriptionsTab extends ConsumerWidget {
 
     if (prescriptions.isEmpty) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -400,7 +415,7 @@ class _PrescriptionsTab extends ConsumerWidget {
               ElevatedButton.icon(
                 onPressed: () => context.push('/prescriptions/upload'),
                 icon: const Icon(Icons.upload_file),
-                label: const Text('Upload Prescription'),
+                label: Text(strings.uploadPrescription),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryTeal,
                   foregroundColor: Colors.white,
@@ -456,30 +471,99 @@ class _PrescriptionsTab extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    ...p.extractedMedicines.map(
-                      (m) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.circle,
-                              size: 6,
-                              color: primaryTeal,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                m,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textMuted,
+                    if (p.structuredMedicines.isNotEmpty)
+                      ...p.structuredMedicines.map((item) {
+                        final name = (item['medicine_name'] ??
+                                item['medicineName'] ??
+                                item['name'] ??
+                                '')
+                            .toString()
+                            .trim();
+                        final brand = (item['brand'] ?? '').toString().trim();
+                        final strength =
+                            (item['strength'] ?? '').toString().trim();
+                        final freq =
+                            (item['frequency'] ?? '').toString().trim();
+                        final dur = (item['duration'] ?? '').toString().trim();
+                        final durDays =
+                            item['duration_days'] ?? item['durationDays'];
+                        final effectiveDur = dur.isNotEmpty
+                            ? dur
+                            : (durDays is num && durDays > 0
+                                ? '$durDays days'
+                                : '');
+                        final displayName = name.isNotEmpty
+                            ? name
+                            : 'Prescribed Medicine';
+                        final hasBrand = brand.isNotEmpty &&
+                            brand.toLowerCase() != name.toLowerCase();
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 5),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 6,
+                                  color: primaryTeal,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      displayName +
+                                          (hasBrand ? ' ($brand)' : ''),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Strength: ${strength.isNotEmpty ? strength : 'Unknown'} • Frequency: ${freq.isNotEmpty ? freq : 'Unknown'}${effectiveDur.isNotEmpty ? ' • Duration: $effectiveDur' : ''}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      })
+                    else
+                      ...p.extractedMedicines.map(
+                        (m) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.circle,
+                                size: 6,
+                                color: primaryTeal,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  m,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 10),
                     Wrap(
                       alignment: WrapAlignment.end,
@@ -609,7 +693,7 @@ class _PrescriptionsTab extends ConsumerWidget {
                   if (isRemote)
                     IconButton(
                       icon: const Icon(Icons.open_in_new),
-                      tooltip: 'Open Link',
+                      tooltip: Directionality.of(ctx) == TextDirection.rtl ? 'لنک کھولیں' : 'Open Link',
                       onPressed: () {
                         const MethodChannel('com.medscan.pro/document_picker')
                             .invokeMethod('launchExternalUri', {'uri': cleanPath});
@@ -623,7 +707,7 @@ class _PrescriptionsTab extends ConsumerWidget {
               ),
               Flexible(
                 child: isPdf
-                    ? Padding(
+                    ? SingleChildScrollView(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -638,16 +722,24 @@ class _PrescriptionsTab extends ConsumerWidget {
                               cleanPath.split('/').last.split('\\').last,
                               style: const TextStyle(fontWeight: FontWeight.bold),
                               textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
                               onPressed: () {
-                                final uri = isRemote ? cleanPath : 'file://$cleanPath';
-                                const MethodChannel('com.medscan.pro/document_picker')
-                                    .invokeMethod('launchExternalUri', {'uri': uri});
+                                final uri =
+                                    isRemote ? cleanPath : 'file://$cleanPath';
+                                const MethodChannel(
+                                  'com.medscan.pro/document_picker',
+                                ).invokeMethod('launchExternalUri', {
+                                  'uri': uri,
+                                });
                               },
                               icon: const Icon(Icons.open_in_new, size: 18),
-                              label: const Text('Open PDF in System Viewer'),
+                              label: Text(Directionality.of(ctx) == TextDirection.rtl
+                                  ? 'پی ڈی ایف سسٹم ویور میں کھولیں'
+                                  : 'Open PDF in System Viewer'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF00897B),
                                 foregroundColor: Colors.white,
@@ -672,17 +764,21 @@ class _PrescriptionsTab extends ConsumerWidget {
                                           child: CircularProgressIndicator(),
                                         ),
                                       ),
-                                errorBuilder: (context, error, stackTrace) => const Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: Text('Unable to load prescription image from cloud.'),
+                                errorBuilder: (context, error, stackTrace) => Padding(
+                                  padding: const EdgeInsets.all(32),
+                                  child: Text(Directionality.of(ctx) == TextDirection.rtl
+                                      ? 'کلاؤڈ سے نسخہ لوڈ کرنے میں ناکامی'
+                                      : 'Unable to load prescription image from cloud.'),
                                 ),
                               )
                             : Image.file(
                                 File(cleanPath),
                                 fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) => const Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: Text('Original file not found on local device storage.'),
+                                errorBuilder: (context, error, stackTrace) => Padding(
+                                  padding: const EdgeInsets.all(32),
+                                  child: Text(Directionality.of(ctx) == TextDirection.rtl
+                                      ? 'اصل فائل ڈیوائس پر نہیں ملی'
+                                      : 'Original file not found on local device storage.'),
                                 ),
                               ),
                       ),
@@ -700,6 +796,7 @@ class _ReportsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF00897B);
     final reportsAsync = ref.watch(userReportsProvider);
     final reports = reportsAsync.value ?? [];
@@ -743,7 +840,7 @@ class _ReportsTab extends ConsumerWidget {
               ElevatedButton.icon(
                 onPressed: () => context.push('/safety/report'),
                 icon: const Icon(Icons.report_problem),
-                label: const Text('Report Medicine'),
+                label: Text(strings.reportMedicine),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryTeal,
                   foregroundColor: Colors.white,

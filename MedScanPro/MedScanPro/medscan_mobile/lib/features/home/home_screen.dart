@@ -18,11 +18,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///    technical subtitles or unnecessary status badges.
 /// 4. Coherent medical icon family with restrained clinical tones.
 /// 5. Honest empty states that never fabricate data.
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _staggerController;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _staggerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      if (MediaQuery.of(context).disableAnimations) {
+        _staggerController.value = 1.0;
+      } else {
+        _staggerController.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _staggerController.dispose();
+    super.dispose();
+  }
+
+  Widget _staggered({
+    required double start,
+    required double end,
+    required Widget child,
+  }) {
+    final isReduced = MediaQuery.of(context).disableAnimations;
+    if (isReduced) return child;
+
+    final curve = CurvedAnimation(
+      parent: _staggerController,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.05),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authUser = ref.watch(authStateProvider).value;
     final userProfileAsync = ref.watch(currentUserProvider);
     final medsAsync = ref.watch(myMedicationsProvider);
@@ -70,8 +132,8 @@ class HomeScreen extends ConsumerWidget {
     // Time of day greeting
     final hour = DateTime.now().hour;
     final timeGreeting = hour < 12
-        ? 'Good morning'
-        : (hour < 17 ? 'Good afternoon' : 'Good evening');
+        ? strings.goodMorning
+        : (hour < 17 ? strings.goodAfternoon : strings.goodEvening);
 
     // Find next dose due
     String? nextMedName;
@@ -107,350 +169,321 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(currentUserProvider);
           },
           child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── 1. Compact Header ──────────────────────────────────────────
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$timeGreeting,',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: textMuted,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        resolvedName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 22,
-                          color: textPrimary,
-                          letterSpacing: -0.5,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                // ── 1. Compact Header (Staggered Entrance 0.0 - 0.40) ──────────
+                _staggered(
+                  start: 0.0,
+                  end: 0.40,
+                  child: _AnimatedGreetingArea(
+                    timeGreeting: timeGreeting,
+                    resolvedName: resolvedName,
+                    safetyActiveText: strings.safetyActive,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.emerald.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.emerald.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      MedScanIcons.verifyShield(
-                        size: 14,
-                        color: AppColors.emerald,
-                        strokeWidth: 2.0,
-                      ),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'Safety Active',
-                        style: TextStyle(
-                          color: AppColors.emerald,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-            // ── 2. Primary Hero Action: Scan Medicine ──────────────────────
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  context.push('/scan/capture');
-                },
-                borderRadius: BorderRadius.circular(18),
-                child: Ink(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 18,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF00382E) : AppColors.primary,
+                // ── 2. Primary Hero Action: Scan Medicine (Staggered 0.12 - 0.55)
+                _staggered(
+                  start: 0.12,
+                  end: 0.55,
+                  child: _PressScaleFeedback(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      context.push('/scan/capture');
+                    },
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF00695C)
-                          : const Color(0xFF004D40),
-                      width: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF00382E)
+                            : AppColors.primary,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF00695C)
+                              : const Color(0xFF004D40),
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isDark ? Colors.black : AppColors.primary)
+                                .withValues(alpha: 0.25),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const _AnimatedScanBeamIcon(),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.scanMedicine,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  strings.scanMedicineHeroSubtitle,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (isDark ? Colors.black : AppColors.primary)
-                            .withValues(alpha: 0.25),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // ── 3. Reduced Secondary Card: Next Dose (Staggered 0.24 - 0.68)
+                _staggered(
+                  start: 0.24,
+                  end: 0.68,
+                  child: _buildNextDoseCard(
+                    context: context,
+                    cardBg: cardBg,
+                    borderColor: borderColor,
+                    textPrimary: textPrimary,
+                    textMuted: textMuted,
+                    isDark: isDark,
+                    strings: strings,
+                    nextMedName: nextMedName,
+                    nextMedDose: nextMedDose,
+                    nextMedTime: nextMedTime,
+                    nextMedMeal: nextMedMeal,
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // ── 4. Secondary Clinical Tools (Staggered 0.36 - 0.82) ────────
+                _staggered(
+                  start: 0.36,
+                  end: 0.82,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            strings.toolsAndServices,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final cols = constraints.maxWidth > 550 ? 4 : 2;
+                          return GridView.count(
+                            crossAxisCount: cols,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: cols == 4 ? 1.4 : 1.25,
+                            children: [
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.myPrescriptions,
+                                icon: Icons.receipt_long_outlined,
+                                accentColor: const Color(0xFF059669),
+                                onTap: () => context.push('/prescriptions/upload'),
+                                isDark: isDark,
+                              ),
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.medBot,
+                                icon: Icons.smart_toy_outlined,
+                                accentColor: const Color(0xFF0284C7),
+                                onTap: () => context.push('/chat'),
+                                isDark: isDark,
+                              ),
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.safetyAlerts,
+                                icon: Icons.warning_amber_rounded,
+                                accentColor: const Color(0xFFD97706),
+                                badgeCount: alerts.isNotEmpty ? alerts.length : null,
+                                onTap: () => context.push('/safety/alerts'),
+                                isDark: isDark,
+                              ),
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.checkPrice,
+                                icon: Icons.payments_outlined,
+                                accentColor: const Color(0xFF4F46E5),
+                                onTap: () => context.push('/price-check'),
+                                isDark: isDark,
+                              ),
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.interactionChecker,
+                                icon: Icons.compare_arrows_rounded,
+                                accentColor: const Color(0xFF8B5CF6),
+                                onTap: () => context.push('/interaction-checker'),
+                                isDark: isDark,
+                              ),
+                              _buildModuleCard(
+                                cardBg: cardBg,
+                                borderColor: borderColor,
+                                textPrimary: textPrimary,
+                                textMuted: textMuted,
+                                title: strings.findPharmacy,
+                                icon: Icons.local_pharmacy_outlined,
+                                accentColor: const Color(0xFF0F766E),
+                                onTap: () => context.push('/pharmacies'),
+                                isDark: isDark,
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
-                  child: Row(
+                ),
+                const SizedBox(height: 22),
+
+                // ── 5. Safety Bulletins Banner (Staggered 0.48 - 1.0) ──────────
+                _staggered(
+                  start: 0.48,
+                  end: 1.0,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: MedScanIcons.scanner(
-                          size: 28,
-                          color: Colors.white,
-                          strokeWidth: 1.8,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            strings.safetyAlerts,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => context.push('/safety/alerts'),
+                            child: Text(
+                              '${strings.viewAll} →',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          strings.scanMedicine,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
+                      const SizedBox(height: 10),
+                      if (alerts.isNotEmpty) ...[
+                        _buildAlertSnippet(alerts.first, isDark, borderColor),
+                      ] else ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF064E3B).withValues(alpha: 0.2)
+                                : const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF047857)
+                                  : const Color(0xFFBBF7D0),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              MedScanIcons.verifyShield(
+                                size: 20,
+                                color: AppColors.emerald,
+                                strokeWidth: 1.8,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  strings.noActiveAlerts,
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? const Color(0xFF6EE7B7)
+                                        : const Color(0xFF15803D),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // ── 3. Reduced Secondary Card: Next Dose Reminder ─────────────
-            _buildNextDoseCard(
-              context: context,
-              cardBg: cardBg,
-              borderColor: borderColor,
-              textPrimary: textPrimary,
-              textMuted: textMuted,
-              isDark: isDark,
-              strings: strings,
-              nextMedName: nextMedName,
-              nextMedDose: nextMedDose,
-              nextMedTime: nextMedTime,
-              nextMedMeal: nextMedMeal,
-            ),
-            const SizedBox(height: 22),
-
-            // ── 4. Secondary Clinical Tools (Balanced 2-Col Grid + Full Width) ──
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Tools & Services',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
+                const SizedBox(height: 20),
               ],
             ),
-            const SizedBox(height: 10),
-
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cols = constraints.maxWidth > 550 ? 4 : 2;
-                return GridView.count(
-                  crossAxisCount: cols,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: cols == 4 ? 1.5 : 1.45,
-                  children: [
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'My Prescriptions',
-                      icon: Icons.receipt_long_outlined,
-                      accentColor: const Color(0xFF059669),
-                      onTap: () => context.push('/prescriptions/upload'),
-                      isDark: isDark,
-                    ),
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'MedBot',
-                      icon: Icons.smart_toy_outlined,
-                      accentColor: const Color(0xFF0284C7),
-                      onTap: () => context.push('/chat'),
-                      isDark: isDark,
-                    ),
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'Safety Alerts',
-                      icon: Icons.warning_amber_rounded,
-                      accentColor: const Color(0xFFD97706),
-                      badgeCount: alerts.isNotEmpty ? alerts.length : null,
-                      onTap: () => context.push('/safety/alerts'),
-                      isDark: isDark,
-                    ),
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'Check Price',
-                      icon: Icons.payments_outlined,
-                      accentColor: const Color(0xFF4F46E5),
-                      onTap: () => context.push('/price-check'),
-                      isDark: isDark,
-                    ),
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'Interaction Checker',
-                      icon: Icons.swap_horiz_rounded,
-                      accentColor: const Color(0xFF8B5CF6),
-                      onTap: () => context.push('/same-salt'),
-                      isDark: isDark,
-                    ),
-                    _buildModuleCard(
-                      cardBg: cardBg,
-                      borderColor: borderColor,
-                      textPrimary: textPrimary,
-                      textMuted: textMuted,
-                      title: 'Find Pharmacy',
-                      icon: Icons.local_pharmacy_outlined,
-                      accentColor: const Color(0xFF0F766E),
-                      onTap: () => context.push('/pharmacies'),
-                      isDark: isDark,
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 22),
-
-            // ── 6. Safety Bulletins Banner ─────────────────────────────────
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  strings.safetyAlerts,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: textPrimary,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                InkWell(
-                  onTap: () => context.push('/safety/alerts'),
-                  child: const Text(
-                    'View All →',
-                    style: TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            if (alerts.isNotEmpty) ...[
-              _buildAlertSnippet(alerts.first, isDark, borderColor),
-            ] else ...[
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF064E3B).withValues(alpha: 0.2)
-                      : const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF047857)
-                        : const Color(0xFFBBF7D0),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    MedScanIcons.verifyShield(
-                      size: 20,
-                      color: AppColors.emerald,
-                      strokeWidth: 1.8,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        strings.noActiveAlerts,
-                        style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFF6EE7B7)
-                              : const Color(0xFF15803D),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 20),
-          ],
+          ),
         ),
-      ),
-    ),
-    const _DraggableAiChatbotButton(),
-  ],
-);
+        const _DraggableAiChatbotButton(),
+      ],
+    );
   }
 
   /// Compact, secondary dose reminder card.
@@ -505,9 +538,9 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const Text(
-                        'NEXT DOSE',
-                        style: TextStyle(
+                      Text(
+                        strings.nextDose,
+                        style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
@@ -560,7 +593,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text('Dose confirmed for $nextMedName!'),
+                          child: Text(strings.doseConfirmedFor(nextMedName)),
                         ),
                       ],
                     ),
@@ -588,9 +621,9 @@ class HomeScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: const Text(
-                'Take Dose',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              child: Text(
+                strings.takeDose,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -627,7 +660,7 @@ class HomeScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No Active Doses',
+                  strings.noActiveDoses,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -674,79 +707,78 @@ class HomeScreen extends ConsumerWidget {
     required bool isDark,
     int? badgeCount,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onTap();
-        },
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-            boxShadow: isDark
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : AppColors.subtleShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
+    return _PressScaleFeedback(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+          boxShadow: isDark
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : AppColors.subtleShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: accentColor, size: 22),
+                ),
+                if (badgeCount != null)
                   Container(
-                    padding: const EdgeInsets.all(9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(icon, color: accentColor, size: 22),
+                    child: Text(
+                      badgeCount > 0 ? '$badgeCount' : '',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
+                    ),
                   ),
-                  if (badgeCount != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: accentColor,
-                        ),
-                      ),
-                    ),
-                ],
+              ],
+            ),
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                height: 1.25,
+                color: textPrimary,
+                letterSpacing: -0.2,
               ),
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                  color: textPrimary,
-                  letterSpacing: -0.2,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
+              maxLines: 2,
+              softWrap: true,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );
@@ -976,6 +1008,383 @@ class _DraggableAiChatbotButtonState extends State<_DraggableAiChatbotButton> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Subtle Animated Greeting Area with staggered entrance and gentle safety shield pulse.
+class _AnimatedGreetingArea extends StatefulWidget {
+  final String timeGreeting;
+  final String resolvedName;
+  final String safetyActiveText;
+  final Color textPrimary;
+  final Color textMuted;
+
+  const _AnimatedGreetingArea({
+    required this.timeGreeting,
+    required this.resolvedName,
+    required this.safetyActiveText,
+    required this.textPrimary,
+    required this.textMuted,
+  });
+
+  @override
+  State<_AnimatedGreetingArea> createState() => _AnimatedGreetingAreaState();
+}
+
+class _AnimatedGreetingAreaState extends State<_AnimatedGreetingArea>
+    with TickerProviderStateMixin {
+  late final AnimationController _entranceController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
+
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulseAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    );
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.08),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    ));
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
+      CurvedAnimation(
+        parent: _pulseController,
+        curve: Curves.easeInOutSine,
+      ),
+    );
+
+    _entranceController.forward();
+    final isTestEnvironment =
+        WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+    if (!isTestEnvironment) {
+      _pulseController.repeat(reverse: true);
+    } else {
+      _pulseController.forward();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _entranceController.value = 1.0;
+      _pulseController.stop();
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isReduced = MediaQuery.of(context).disableAnimations;
+
+    Widget content = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${widget.timeGreeting}${RegExp(r'[\u0600-\u06FF]').hasMatch(widget.timeGreeting) ? '،' : ','}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: widget.textMuted,
+                  letterSpacing: 0.2,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                widget.resolvedName,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 22,
+                  color: widget.textPrimary,
+                  letterSpacing: -0.5,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 5,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.emerald.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: AppColors.emerald.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: Center(
+                  child: isReduced
+                      ? MedScanIcons.verifyShield(
+                          size: 14,
+                          color: AppColors.emerald,
+                          strokeWidth: 2.0,
+                        )
+                      : ScaleTransition(
+                          scale: _pulseAnimation,
+                          child: MedScanIcons.verifyShield(
+                            size: 14,
+                            color: AppColors.emerald,
+                            strokeWidth: 2.0,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                widget.safetyActiveText,
+                style: const TextStyle(
+                  color: AppColors.emerald,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (isReduced) return content;
+
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: content,
+      ),
+    );
+  }
+}
+
+/// Animated Scan Medicine Icon with a moving vertical scanning laser beam.
+class _AnimatedScanBeamIcon extends StatefulWidget {
+  const _AnimatedScanBeamIcon();
+
+  @override
+  State<_AnimatedScanBeamIcon> createState() => _AnimatedScanBeamIconState();
+}
+
+class _AnimatedScanBeamIconState extends State<_AnimatedScanBeamIcon>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _scanController;
+  late final Animation<double> _scanAnimation;
+  bool _animationsDisabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    _scanController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    );
+
+    _scanAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _scanController,
+        curve: Curves.easeInOut,
+      ),
+    );
+
+    final isTest = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (!isTest) {
+      _scanController.repeat(reverse: true);
+    } else {
+      _scanController.forward();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animationsDisabled = MediaQuery.of(context).disableAnimations;
+    if (_animationsDisabled) {
+      _scanController.stop();
+    } else if (!_scanController.isAnimating) {
+      final isTest = WidgetsBinding.instance.runtimeType
+          .toString()
+          .contains('TestWidgetsFlutterBinding');
+      if (!isTest) {
+        _scanController.repeat(reverse: true);
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed) {
+      if (!_animationsDisabled && !_scanController.isAnimating) {
+        final isTest = WidgetsBinding.instance.runtimeType
+            .toString()
+            .contains('TestWidgetsFlutterBinding');
+        if (!isTest) {
+          _scanController.repeat(reverse: true);
+        }
+      }
+    } else {
+      if (_scanController.isAnimating) {
+        _scanController.stop();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scanController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isReduced = MediaQuery.of(context).disableAnimations;
+
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.center,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            MedScanIcons.scanner(
+              size: 28,
+              color: Colors.white,
+              strokeWidth: 1.8,
+            ),
+            if (!isReduced)
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _scanAnimation,
+                  builder: (context, child) {
+                    final top = 8.0 + _scanAnimation.value * 34.0;
+                    return Stack(
+                      children: [
+                        Positioned(
+                          top: top,
+                          left: 8,
+                          right: 8,
+                          child: Container(
+                            height: 2.2,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(1),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Colors.transparent,
+                                  Color(0xFF2DD4BF),
+                                  Colors.white,
+                                  Color(0xFF2DD4BF),
+                                  Colors.transparent,
+                                ],
+                                stops: [0.0, 0.25, 0.5, 0.75, 1.0],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF2DD4BF).withValues(alpha: 0.8),
+                                  blurRadius: 4,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Smooth Press Scale Feedback (1.0 to 0.97) for interactive cards.
+class _PressScaleFeedback extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final BorderRadius? borderRadius;
+
+  const _PressScaleFeedback({
+    required this.child,
+    required this.onTap,
+    this.borderRadius,
+  });
+
+  @override
+  State<_PressScaleFeedback> createState() => _PressScaleFeedbackState();
+}
+
+class _PressScaleFeedbackState extends State<_PressScaleFeedback> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapUp: (_) {
+        setState(() => _isPressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _isPressed = false),
+      child: AnimatedScale(
+        scale: _isPressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
     );
   }
 }

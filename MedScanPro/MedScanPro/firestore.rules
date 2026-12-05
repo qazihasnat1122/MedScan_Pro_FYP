@@ -1,162 +1,429 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Core Helper Functions (Safe with no crash if user doc is missing)
-    function isSignedIn() { 
-      return request.auth != null; 
+
+    // =========================================================================
+    // CORE HELPER FUNCTIONS
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
     }
-    
-    function isOwner(uid) { 
-      return isSignedIn() && request.auth.uid == uid; 
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
-    
+
     function getUserData() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid))
         ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data
         : {};
     }
-    
+
     function getUserRole() {
       return getUserData().get('role', 'consumer');
     }
-    
-    function isAdmin() { 
-      return isSignedIn() && getUserRole() == 'admin'; 
+
+    function isAdmin() {
+      return isSignedIn() && getUserRole() == 'admin';
     }
-    
+
+    // Legacy: kept for existing mobile manufacturer-role checks on medicines/batches
     function isManufacturer() {
       return isSignedIn() && getUserRole() == 'manufacturer';
     }
-    
+
     function isManufacturerOwner(data) {
       return isSignedIn() && (
         (request.auth.uid == data.manufacturerId && isManufacturer()) || isAdmin()
       );
     }
-    
-    function isConsumer() {
-      return isSignedIn();
+
+    // =========================================================================
+    // W2 COMPANY MEMBERSHIP HELPERS
+    // Never trust client-supplied companyId — always verify via subcollection.
+    // =========================================================================
+
+    // Returns the caller's membership document data for a given company.
+    function getMembership(companyId) {
+      return get(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid)).data;
     }
 
-    // 1. Users Collection
+    // True when the caller has an active membership in the given company.
+    function isCompanyMember(companyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid))
+        && getMembership(companyId).get('status', '') == 'active';
+    }
+
+    // True when caller is a company_owner or company_admin for that company.
+    function isCompanyAdmin(companyId) {
+      return isCompanyMember(companyId)
+        && getMembership(companyId).get('role', '') in ['company_owner', 'company_admin'];
+    }
+
+    // True when caller is at least a company_user (any active member).
+    function isCompanyUser(companyId) {
+      return isCompanyMember(companyId);
+    }
+
+    // True when the company itself is not suspended (members of suspended companies
+    // may read but cannot create new submissions).
+    function isCompanyApproved(companyId) {
+      return exists(/databases/$(database)/documents/companies/$(companyId))
+        && get(/databases/$(database)/documents/companies/$(companyId)).data.get('status', '') == 'approved';
+    }
+
+    // True when the company is not suspended (pending/approved are both OK for reads;
+    // only 'approved' allows new submissions).
+    function companyNotSuspended(companyId) {
+      let status = get(/databases/$(database)/documents/companies/$(companyId)).data.get('status', '');
+      return status != 'suspended' && status != 'rejected';
+    }
+
+    // Caller is a member of a specific company AND that company is approved.
+    function isActiveMemberOfApprovedCompany(companyId) {
+      return isCompanyMember(companyId) && isCompanyApproved(companyId);
+    }
+
+    // =========================================================================
+    // SUBMISSION HELPERS
+    // =========================================================================
+
+    // A submission document must carry a companyId field that the caller actually
+    // belongs to — this prevents spoofing a foreign companyId at write time.
+    function submissionCompanyIsCallerCompany(companyId) {
+      return request.resource.data.get('companyId', '') == companyId
+          && isActiveMemberOfApprovedCompany(companyId);
+    }
+
+    // For reads: the stored companyId on the document must match one the caller
+    // is an active member of.  We embed a companyId field on every submission.
+    function canReadSubmission(companyId) {
+      return isAdmin() || isCompanyMember(companyId);
+    }
+
+    // =========================================================================
+    // 1. USERS
+    // =========================================================================
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      // Regular users cannot grant themselves admin or manufacturer roles on creation
-      allow create: if isAdmin() || (isOwner(uid) && (!('role' in request.resource.data) || request.resource.data.role == 'consumer'));
-      // Regular users cannot elevate their own role on update
-      allow update: if isAdmin() || (isOwner(uid) && (!('role' in request.resource.data) || request.resource.data.role == resource.data.role));
+      allow create: if isAdmin()
+        || (isOwner(uid)
+            && (!('role' in request.resource.data)
+                || request.resource.data.role == 'consumer'));
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && (!('role' in request.resource.data)
+                || request.resource.data.role == resource.data.role));
       allow delete: if isAdmin();
     }
-    
-    // 2. Personal Medications (Mobile User Medicine Tracker)
+
+    // =========================================================================
+    // 2. PERSONAL MEDICATIONS (Mobile)
+    // =========================================================================
     match /userMedications/{docId} {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
     }
 
-    // 3. Prescriptions (Uploaded Prescriptions)
+    // =========================================================================
+    // 3. PRESCRIPTIONS (Mobile)
+    // =========================================================================
     match /prescriptions/{docId} {
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
-        && (!('isConfirmedByUser' in request.resource.data) || request.resource.data.isConfirmedByUser == true);
+        && (!('isConfirmedByUser' in request.resource.data)
+            || request.resource.data.isConfirmedByUser == true);
       allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow update: if isSignedIn()
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
-        && (!('isConfirmedByUser' in request.resource.data) || request.resource.data.isConfirmedByUser == true);
+        && (!('isConfirmedByUser' in request.resource.data)
+            || request.resource.data.isConfirmedByUser == true);
     }
 
-    // 4. Medicine Reminders
+    // =========================================================================
+    // 4. MEDICINE REMINDERS (Mobile)
+    // =========================================================================
     match /reminders/{docId} {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
     }
 
-    // 5. Emergency Profiles
+    // =========================================================================
+    // 5. EMERGENCY PROFILES (Mobile)
+    // =========================================================================
     match /emergencyProfiles/{uid} {
       allow write: if isSignedIn() && request.auth.uid == uid;
-      // Single-document read only: a shared profile can be fetched by someone who knows
-      // the uid (e.g. via the QR code), but profiles can NOT be enumerated/listed.
-      allow get: if (isSignedIn() && request.auth.uid == uid) || resource.data.isSharingEnabled == true;
+      allow get: if (isSignedIn() && request.auth.uid == uid)
+        || resource.data.isSharingEnabled == true;
       allow list: if isSignedIn() && request.auth.uid == uid;
     }
 
-    // 6. Verification Records (Consumer Scan History)
+    // =========================================================================
+    // 6. VERIFICATION RECORDS (Mobile)
+    // =========================================================================
     match /verificationRecords/{docId} {
-      // Users may only create history records attributed to themselves.
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
-    // 7. Scan Events & Activity (Anomalies & Analytics)
+    // =========================================================================
+    // 7. SCAN EVENTS & ACTIVITY (Mobile)
+    // =========================================================================
     match /scanEvents/{docId} {
       allow create: if isSignedIn();
       allow read: if isSignedIn();
     }
-    
+
     match /scanActivity/{docId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
       allow update, delete: if isAdmin();
     }
 
-    // 8. Catalog: Medicines (Approved Reference Database)
+    // =========================================================================
+    // 8. MEDICINES — Approved Reference Catalog (Mobile + W2 read)
+    // Write in W2 flow goes through medicine_submissions; admin approves to here.
+    // =========================================================================
     match /medicines/{docId} {
       allow read: if true; // Public catalog for consumer lookups & verification
       allow create: if isManufacturerOwner(request.resource.data) || isAdmin();
       allow update: if isManufacturerOwner(resource.data) || isAdmin();
       allow delete: if isAdmin();
     }
-    
-    // 9. Batches
+
+    // =========================================================================
+    // 9. BATCHES (Mobile + W2 read)
+    // =========================================================================
     match /batches/{docId} {
-      allow read: if true; // Needed by consumers to verify batch status
+      allow read: if true; // Public — consumers need to verify batch status
       allow create: if isManufacturerOwner(request.resource.data) || isAdmin();
       allow update: if isManufacturerOwner(resource.data) || isAdmin();
       allow delete: if isAdmin();
     }
-    
-    // 10. Packaging References
+
+    // =========================================================================
+    // 10. PACKAGING REFERENCES (Mobile)
+    // =========================================================================
     match /packagingReferences/{docId} {
       allow read: if true;
       allow create: if isManufacturerOwner(request.resource.data) || isAdmin();
       allow update: if isManufacturerOwner(resource.data) || isAdmin();
       allow delete: if isAdmin();
     }
-    
-    // 11. Verification Data
+
+    // =========================================================================
+    // 11. VERIFICATION DATA (Mobile)
+    // =========================================================================
     match /verificationData/{docId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
-    
-    // 12. Suspicious Reports
+
+    // =========================================================================
+    // 12. SUSPICIOUS REPORTS (Mobile) — FIXED: read restricted to owner or admin
+    // =========================================================================
     match /suspiciousReports/{docId} {
       allow create: if isSignedIn();
-      allow read: if isSignedIn();
+      // FIX: previously allowed any signed-in user to read all reports
+      allow read: if isSignedIn()
+        && (resource.data.get('userId', '') == request.auth.uid || isAdmin());
       allow update, delete: if isAdmin();
     }
-    
-    // 13. Safety Alerts
+
+    // =========================================================================
+    // 12b. ADVERSE REACTION REPORTS (Mobile)
+    // Minimum required permission: Authenticated users can create reports tagged
+    // with their own userId and read/update/delete their own reports. DRAP Admins
+    // can read all reports for pharmacovigilance monitoring.
+    // =========================================================================
+    match /reactionReports/{docId} {
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update, delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // 13. SAFETY ALERTS (Mobile — public read)
+    // =========================================================================
     match /alerts/{docId} {
       allow read: if true; // Public safety alerts
-      allow create, update, delete: if isAdmin(); // no client currently publishes alerts; manufacturers must not forge recalls
+      allow create, update, delete: if isAdmin();
     }
-    
-    // 14. Analytics
+
+    // =========================================================================
+    // 14. ANALYTICS (Mobile)
+    // =========================================================================
     match /analytics/{docId} {
       allow read: if isManufacturer() || isAdmin();
       allow write: if isAdmin();
     }
 
-    // 15. Anomalies
+    // =========================================================================
+    // 15. ANOMALIES (Mobile)
+    // =========================================================================
     match /anomalies/{docId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
       allow update, delete: if isAdmin();
     }
+
+    // =========================================================================
+    // W2 COLLECTIONS
+    // =========================================================================
+
+    // -------------------------------------------------------------------------
+    // 16. COMPANIES
+    // - Any authenticated user may register (create) a company.
+    // - Existing company data is readable by members and admins.
+    // - Only admin may update (approve/reject/suspend).
+    // - Members CANNOT set status='approved' — prevents self-approval.
+    // -------------------------------------------------------------------------
+    match /companies/{companyId} {
+      // Any signed-in user may submit a registration (creates a pending company)
+      allow create: if isSignedIn()
+        // New company must start in 'pending' state; client cannot self-approve
+        && request.resource.data.get('status', 'pending') == 'pending';
+
+      // Readable by any active member of this company, or admin
+      allow read: if isAdmin() || isCompanyMember(companyId);
+
+      // Only admin may update company status (approve / reject / suspend)
+      // This enforces: companies cannot approve themselves
+      allow update: if isAdmin();
+
+      allow delete: if isAdmin();
+
+      // -----------------------------------------------------------------
+      // 16a. COMPANY MEMBERS SUBCOLLECTION
+      // Readable by all members of the company and admin.
+      // Writable by admin or company_owner/company_admin of that company.
+      // -----------------------------------------------------------------
+      match /members/{uid} {
+        allow read: if isAdmin() || isCompanyMember(companyId);
+        allow create, update: if isAdmin() || isCompanyAdmin(companyId);
+        allow delete: if isAdmin() || isCompanyAdmin(companyId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 17. MEDICINE SUBMISSIONS
+    // Writers: active members of an approved company (any role).
+    // Readers: members of the same company + admin.
+    // The companyId field on the document is used for cross-company isolation
+    // and is verified against the caller's membership — never trusted raw.
+    // -------------------------------------------------------------------------
+    match /medicine_submissions/{id} {
+      allow create: if isSignedIn()
+        && isActiveMemberOfApprovedCompany(request.resource.data.get('companyId', ''))
+        // Stamp the caller's uid onto the document
+        && request.resource.data.get('submittedBy', '') == request.auth.uid;
+
+      allow read: if canReadSubmission(resource.data.get('companyId', ''));
+
+      // Allow update only by admin or company admin (review workflow)
+      allow update: if isAdmin()
+        || isCompanyAdmin(resource.data.get('companyId', ''));
+
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 18. PRICE SUBMISSIONS
+    // -------------------------------------------------------------------------
+    match /price_submissions/{id} {
+      allow create: if isSignedIn()
+        && isActiveMemberOfApprovedCompany(request.resource.data.get('companyId', ''))
+        && request.resource.data.get('submittedBy', '') == request.auth.uid;
+
+      allow read: if canReadSubmission(resource.data.get('companyId', ''));
+
+      allow update: if isAdmin()
+        || isCompanyAdmin(resource.data.get('companyId', ''));
+
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 19. BATCH SUBMISSIONS
+    // -------------------------------------------------------------------------
+    match /batch_submissions/{id} {
+      allow create: if isSignedIn()
+        && isActiveMemberOfApprovedCompany(request.resource.data.get('companyId', ''))
+        && request.resource.data.get('submittedBy', '') == request.auth.uid;
+
+      allow read: if canReadSubmission(resource.data.get('companyId', ''));
+
+      allow update: if isAdmin()
+        || isCompanyAdmin(resource.data.get('companyId', ''));
+
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 20. RECALL REQUESTS
+    // Writers: regulatory_officer, quality_officer, or company_admin of the
+    //          company that owns the recall — AND the company must be approved.
+    // Readers: company members + admin.
+    // -------------------------------------------------------------------------
+    match /recall_requests/{id} {
+      allow create: if isSignedIn() && (
+          isAdmin()
+          || (
+            isActiveMemberOfApprovedCompany(request.resource.data.get('companyId', ''))
+            && getMembership(request.resource.data.get('companyId', '')).get('role', '')
+                in ['regulatory_officer', 'quality_officer', 'company_admin', 'company_owner']
+          )
+        )
+        && request.resource.data.get('submittedBy', '') == request.auth.uid;
+
+      allow read: if canReadSubmission(resource.data.get('companyId', ''));
+
+      allow update: if isAdmin()
+        || (
+          isActiveMemberOfApprovedCompany(resource.data.get('companyId', ''))
+          && getMembership(resource.data.get('companyId', '')).get('role', '')
+              in ['regulatory_officer', 'quality_officer', 'company_admin', 'company_owner']
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 21. AUDIT LOGS
+    // Read: admin only.
+    // Write: if false — all writes MUST go through Firebase Admin SDK (server).
+    //        Client writes are categorically denied.
+    // -------------------------------------------------------------------------
+    match /audit_logs/{id} {
+      allow read: if isAdmin();
+      allow write: if false; // Server-only via Admin SDK
+    }
+
+    // -------------------------------------------------------------------------
+    // 22. PRICE HISTORY
+    // Read: admin + company members (of any company).
+    // Write: admin only (server-side approval flow).
+    // -------------------------------------------------------------------------
+    match /price_history/{id} {
+      allow read: if isAdmin()
+        || (isSignedIn()
+            && resource.data.get('companyId', '') != ''
+            && isCompanyMember(resource.data.get('companyId', '')));
+      allow write: if isAdmin();
+    }
+
   }
 }

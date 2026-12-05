@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'gemini_api_config.dart';
 import 'prescription_parser.dart';
+import 'host_resolver.dart';
 
 /// Selected prescription document (camera photo, gallery image, or multi-page PDF).
 class SelectedPrescriptionFile {
@@ -80,7 +82,12 @@ typedef PrescriptionBackendTransport =
     });
 
 final prescriptionAiServiceProvider = Provider<PrescriptionAiService>((ref) {
-  return PrescriptionAiService();
+  return PrescriptionAiService(
+    tokenProvider: () async {
+      final user = FirebaseAuth.instance.currentUser;
+      return await user?.getIdToken();
+    },
+  );
 });
 
 class PrescriptionAiService {
@@ -88,33 +95,59 @@ class PrescriptionAiService {
     'com.medscan.pro/document_picker',
   );
 
-  /// Secure backend endpoint URL configured via `--dart-define=PRESCRIPTION_API_URL=...`
-  /// Defaults to the project's Firebase Cloud Function v2 HTTPS endpoint.
-  static const String _configuredEndpoint = String.fromEnvironment(
-    'PRESCRIPTION_API_URL',
-    defaultValue:
-        'https://us-central1-medscan-bed48.cloudfunctions.net/extractPrescription',
-  );
+  /// Resolves the default backend endpoint URL for prescription extraction.
+  /// 1. Uses explicit `--dart-define=PRESCRIPTION_API_URL=...` if provided.
+  /// 2. If `--dart-define=FIREBASE_EMULATOR_HOST=...` is specified, connects to the local Next.js API on port 3000.
+  /// 3. In debug mode, defaults to the local development backend (e.g. 192.168.100.3 on LAN or 10.0.2.2 on emulator).
+  /// 4. In production release without emulator configuration, uses the Cloud Function endpoint.
+  static String resolveDefaultEndpoint() {
+    const explicit = String.fromEnvironment('PRESCRIPTION_API_URL', defaultValue: '');
+    if (explicit.isNotEmpty) return explicit;
+
+    const emulatorHost = String.fromEnvironment('FIREBASE_EMULATOR_HOST', defaultValue: '');
+    if (emulatorHost.isNotEmpty) {
+      return 'http://$emulatorHost:3000/api/prescriptions/extract';
+    }
+
+    if (kDebugMode) {
+      return HostResolver.prescriptionEndpoint;
+    }
+
+    return 'https://us-central1-medscan-bed48.cloudfunctions.net/extractPrescription';
+  }
+
+  /// Known retired, discontinued, or unlisted Gemini models to filter out automatically.
+  static const Set<String> _retiredModels = {
+    'gemini-1.0-pro',
+    'gemini-1.5-pro',
+    'gemini-1.5-flash',
+    'gemini-1.5-flash-001',
+    'gemini-1.5-flash-002',
+    'gemini-1.5-flash-8b',
+    'gemini-2.0-flash',
+    'gemini-2.0-flash-001',
+    'gemini-2.0-flash-exp',
+    'gemini-3.8-flash',
+  };
 
   /// Gemini model used for direct local-evaluation calls. Override with
-  /// `--dart-define=GEMINI_MODEL=...` when Google retires a model
-  /// (gemini-2.5-flash is no longer available to new API keys).
+  /// `--dart-define=GEMINI_MODEL=...` if needed.
   static const String _geminiModel = String.fromEnvironment(
     'GEMINI_MODEL',
-    defaultValue: 'gemini-3.5-flash',
+    defaultValue: 'gemini-3.5-flash-lite',
   );
 
   /// Resilient model fallback chain in case the primary model experiences
   /// temporary HTTP 503 high-demand spikes or regional retirement.
   static List<String> get _modelFallbackChain {
+    final configured = _retiredModels.contains(_geminiModel)
+        ? 'gemini-3.5-flash-lite'
+        : _geminiModel;
     final models = <String>[
-      _geminiModel,
-      'gemini-3.5-flash',
-      'gemini-flash-lite-latest',
-      'gemini-3.6-flash',
+      configured,
       'gemini-3.5-flash-lite',
-      'gemini-flash-latest',
-    ];
+      'gemini-3.6-flash',
+    ].where((m) => !_retiredModels.contains(m)).toList();
     return models.toSet().toList();
   }
 
@@ -192,7 +225,7 @@ class PrescriptionAiService {
     String? endpointUrl,
     PrescriptionBackendTransport? transport,
     Future<String?> Function()? tokenProvider,
-  }) : endpointUrl = endpointUrl ?? _configuredEndpoint,
+  }) : endpointUrl = endpointUrl ?? resolveDefaultEndpoint(),
        _transport = transport ?? _defaultHttpTransport,
        _tokenProvider = tokenProvider;
 
@@ -214,7 +247,7 @@ class PrescriptionAiService {
               .toList() ??
           const <String>[];
 
-      return validateAndPrepareFile(
+      return await validateAndPrepareFile(
         File(path),
         explicitFileName: fileName,
         pdfPageCount: pageCount,
@@ -350,17 +383,26 @@ class PrescriptionAiService {
     if (_tokenProvider != null) {
       idToken = await _tokenProvider();
     } else {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw const PrescriptionExtractionException(
+          'You are currently signed out. Please sign in to your MedScan Pro account or use On-Device OCR.',
+          statusCode: 401,
+        );
+      }
       try {
-        final user = FirebaseAuth.instance.currentUser;
-        idToken = await user?.getIdToken();
-      } catch (_) {
-        idToken = null;
+        idToken = await user.getIdToken();
+      } catch (authError) {
+        throw PrescriptionExtractionException(
+          'Could not verify your authentication session ($authError). Please check connection to local Firebase Auth emulator or use On-Device OCR.',
+          statusCode: 401,
+        );
       }
     }
 
     if (idToken == null || idToken.isEmpty) {
       throw const PrescriptionExtractionException(
-        'You must be signed in to extract prescriptions securely.',
+        'Authentication token is empty. Please sign in again or use On-Device OCR.',
         statusCode: 401,
       );
     }
@@ -497,7 +539,7 @@ class PrescriptionAiService {
     required Map<String, dynamic> body,
   }) async {
     final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 25);
+    client.connectionTimeout = const Duration(seconds: 30);
     try {
       // Cheap preflight so a missing/undeployed backend (HTTP 404) is reported
       // cleanly without streaming a large multi-megabyte request body.
@@ -525,12 +567,14 @@ class PrescriptionAiService {
       final request = await client.postUrl(endpoint);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $idToken');
+      request.headers.set('X-Requested-With', 'XMLHttpRequest');
       final encoded = utf8.encode(jsonEncode(body));
       request.contentLength = encoded.length;
       request.add(encoded);
 
+      // Timeout aligned to 90s to comfortably allow backend 50s processing budget and Wi-Fi transit
       final response = await request.close().timeout(
-        const Duration(seconds: 55),
+        const Duration(seconds: 90),
       );
       final responseBody = await response.transform(utf8.decoder).join();
 
@@ -551,15 +595,40 @@ class PrescriptionAiService {
       }
 
       final serverError = (decoded['error'] ?? '').toString().trim();
-      if (response.statusCode == 404 || response.statusCode == 503) {
+
+      if (response.statusCode == 429) {
         throw PrescriptionExtractionException(
           serverError.isNotEmpty
               ? serverError
-              : (response.statusCode == 404
-                  ? 'The secure extraction backend is not deployed yet (HTTP 404). Please use On-Device OCR or manual review.'
-                  : 'Secure Gemini backend is temporarily unavailable or GEMINI_API_KEY secret is not configured on Firebase Functions.'),
+              : 'AI extraction service is currently busy (HTTP 429). Please wait a moment or use On-Device OCR.',
+          statusCode: 429,
+        );
+      }
+      if (response.statusCode == 503) {
+        final isSetup = decoded['isSetupError'] == true || serverError.contains('GEMINI_API_KEY');
+        throw PrescriptionExtractionException(
+          serverError.isNotEmpty
+              ? serverError
+              : 'AI extraction service is temporarily overloaded (HTTP 503). Please use On-Device OCR or try again shortly.',
+          isSetupError: isSetup,
+          statusCode: 503,
+        );
+      }
+      if (response.statusCode == 504) {
+        throw PrescriptionExtractionException(
+          serverError.isNotEmpty
+              ? serverError
+              : 'Prescription extraction timed out on the upstream AI service (HTTP 504). Please use On-Device OCR or try again.',
+          statusCode: 504,
+        );
+      }
+      if (response.statusCode == 404) {
+        throw PrescriptionExtractionException(
+          serverError.isNotEmpty
+              ? serverError
+              : 'The secure extraction backend is not deployed yet (HTTP 404). Please use On-Device OCR or manual review.',
           isSetupError: true,
-          statusCode: response.statusCode,
+          statusCode: 404,
         );
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
@@ -593,7 +662,7 @@ class PrescriptionAiService {
       );
     } on TimeoutException {
       throw const PrescriptionExtractionException(
-        'Prescription extraction timed out. Please try again with a clearer image or smaller PDF, or use On-Device OCR.',
+        'Prescription extraction timed out (>90s). Please use On-Device OCR or try again with a clearer image.',
       );
     } catch (_) {
       throw const PrescriptionExtractionException(
@@ -683,7 +752,14 @@ class PrescriptionAiService {
               statusCode: 422,
             );
           }
-          final dynamic parsed = jsonDecode(rawJsonText);
+          var cleaned = rawJsonText.trim();
+          if (cleaned.startsWith('```')) {
+            cleaned = cleaned
+                .replaceAll(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '')
+                .replaceAll(RegExp(r'\s*```$'), '')
+                .trim();
+          }
+          final dynamic parsed = jsonDecode(cleaned);
           if (parsed is Map<String, dynamic>) {
             return parsed;
           }

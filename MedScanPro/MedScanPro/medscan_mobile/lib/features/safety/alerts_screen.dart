@@ -73,7 +73,7 @@ class AlertsScreen extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Experiencing an Adverse Reaction?',
+                                  strings.adverseReactionQuestion,
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
@@ -82,7 +82,7 @@ class AlertsScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Report unexpected symptoms or drug side effects for pharmacovigilance review.',
+                                  strings.adverseReactionSubtitle,
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: textMuted,
@@ -104,7 +104,7 @@ class AlertsScreen extends ConsumerWidget {
                                 Icons.add_alert_rounded,
                                 size: 16,
                               ),
-                              label: const Text('Report a Reaction'),
+                              label: Text(strings.reportReactionButton),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: primaryTeal,
                                 foregroundColor: Colors.white,
@@ -127,7 +127,7 @@ class AlertsScreen extends ConsumerWidget {
                           OutlinedButton.icon(
                             onPressed: () => context.push('/safety/report'),
                             icon: const Icon(Icons.security_outlined, size: 15),
-                            label: const Text('Report Counterfeit'),
+                            label: Text(strings.reportCounterfeit),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: textMuted,
                               side: BorderSide(color: borderColor),
@@ -162,7 +162,7 @@ class AlertsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Official Recalls & Safety Alerts',
+                        strings.officialRecallsTitle,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -183,7 +183,7 @@ class AlertsScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            '${displayAlerts.length} Active',
+                            strings.activeAlertsCount(displayAlerts.length),
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -234,7 +234,7 @@ class AlertsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'No active pharmaceutical recalls, counterfeit warnings, or batch advisories currently reported.',
+                          strings.noActiveAlertsDesc,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: textMuted,
@@ -312,7 +312,7 @@ class AlertsScreen extends ConsumerWidget {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  a.level,
+                                  strings.alertLevel(a.level),
                                   style: TextStyle(
                                     color: color,
                                     fontWeight: FontWeight.bold,

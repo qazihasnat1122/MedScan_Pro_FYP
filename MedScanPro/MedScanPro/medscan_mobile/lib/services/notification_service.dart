@@ -56,15 +56,45 @@ class NotificationService {
     return hash == 0 ? 1 : hash;
   }
 
+  /// Configures tz.local to align with the device's actual wall-clock timezone offset.
+  static void configureLocalTimeZone() {
+    tz.initializeTimeZones();
+    try {
+      final now = DateTime.now();
+      final tzName = now.timeZoneName;
+      final offsetMs = now.timeZoneOffset.inMilliseconds;
+
+      tz.Location? matched;
+      try {
+        matched = tz.getLocation(tzName);
+      } catch (_) {}
+
+      if (matched == null) {
+        for (final loc in tz.timeZoneDatabase.locations.values) {
+          if (loc.currentTimeZone.offset == offsetMs) {
+            matched = loc;
+            break;
+          }
+        }
+      }
+
+      if (matched != null) {
+        tz.setLocalLocation(matched);
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] TimeZone setup error: $e');
+    }
+  }
+
   Future<void> init() async {
     if (_isInitialized) return;
     if (_permissionRequester != null || _scheduleOverride != null) {
-      tz.initializeTimeZones();
+      configureLocalTimeZone();
       _isInitialized = true;
       return;
     }
     try {
-      tz.initializeTimeZones();
+      configureLocalTimeZone();
       const AndroidInitializationSettings initializationSettingsAndroid =
           AndroidInitializationSettings('@mipmap/ic_launcher');
       const DarwinInitializationSettings initializationSettingsDarwin =
@@ -97,6 +127,23 @@ class NotificationService {
     } catch (e) {
       debugPrint('NotificationService init error: $e');
     }
+  }
+
+  /// Checks whether exact alarm scheduling is allowed by Android OS.
+  Future<bool> canScheduleExactNotifications() async {
+    try {
+      final androidPlatform = flutterLocalNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (androidPlatform != null) {
+        final allowed = await androidPlatform.canScheduleExactNotifications();
+        return allowed ?? false;
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] Exact alarm check error: $e');
+    }
+    return true;
   }
 
   Future<bool> requestPermissions() async {
@@ -174,13 +221,15 @@ class NotificationService {
 
   /// Schedules a medication reminder and returns `true` ONLY when permission is granted
   /// and scheduling actually succeeds. Cancels any existing reminder with the same `id`
-  /// first to prevent duplicate notifications.
+  /// first to prevent duplicate notifications. Supports repeating alarms via [matchDateTimeComponents].
   Future<bool> scheduleReminder(
     int id,
     String title,
     String body,
-    DateTime scheduledTime,
-  ) async {
+    DateTime scheduledTime, {
+    DateTimeComponents? matchDateTimeComponents,
+    String? payload,
+  }) async {
     final hasPermission = await requestPermissions();
     if (!hasPermission) {
       return false;
@@ -200,11 +249,30 @@ class NotificationService {
       await cancelReminder(id);
 
       final now = DateTime.now();
-      if (scheduledTime.isBefore(now.add(const Duration(seconds: 5)))) {
-        return await showInstantAlarm(id: id, title: title, body: body);
+      if (matchDateTimeComponents == null &&
+          scheduledTime.isBefore(now.add(const Duration(seconds: 5)))) {
+        return await showInstantAlarm(
+          id: id,
+          title: title,
+          body: body,
+          payload: payload,
+        );
       }
 
-      final tzScheduled = tz.TZDateTime.from(scheduledTime, tz.local);
+      var tzScheduled = tz.TZDateTime(
+        tz.local,
+        scheduledTime.year,
+        scheduledTime.month,
+        scheduledTime.day,
+        scheduledTime.hour,
+        scheduledTime.minute,
+      );
+      final tzNow = tz.TZDateTime.now(tz.local);
+      if (matchDateTimeComponents == DateTimeComponents.time &&
+          tzScheduled.isBefore(tzNow)) {
+        tzScheduled = tzScheduled.add(const Duration(days: 1));
+      }
+
       const AndroidNotificationDetails androidDetails =
           AndroidNotificationDetails(
             'med_reminders_channel',
@@ -217,19 +285,49 @@ class NotificationService {
             enableVibration: true,
             fullScreenIntent: true,
             category: AndroidNotificationCategory.alarm,
+            visibility: NotificationVisibility.public,
           );
+      const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
       const NotificationDetails platformDetails = NotificationDetails(
         android: androidDetails,
+        iOS: darwinDetails,
       );
 
-      await flutterLocalNotificationsPlugin.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: tzScheduled,
-        notificationDetails: platformDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
+      final canExact = await canScheduleExactNotifications();
+      final preferredMode = canExact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+
+      try {
+        await flutterLocalNotificationsPlugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: tzScheduled,
+          notificationDetails: platformDetails,
+          androidScheduleMode: preferredMode,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+      } catch (scheduleErr) {
+        debugPrint(
+          '[NotificationService] Primary zonedSchedule failed ($scheduleErr), retrying with inexactAllowWhileIdle',
+        );
+        await flutterLocalNotificationsPlugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: tzScheduled,
+          notificationDetails: platformDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+      }
       _scheduledNotificationIds.add(id);
       return true;
     } catch (e) {

@@ -89,21 +89,31 @@ class _EmergencyQrScannerScreenState extends State<EmergencyQrScannerScreen> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         actions: [
-          IconButton(
-            icon: Icon(
-              _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-              color: _isFlashOn ? Colors.amber : Colors.white,
-            ),
-            tooltip: 'Toggle Flashlight',
-            onPressed: () async {
-              await _controller.toggleTorch();
-              setState(() => _isFlashOn = !_isFlashOn);
+          Builder(
+            builder: (ctx) {
+              final isUrdu = Directionality.of(ctx) == TextDirection.rtl;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                      color: _isFlashOn ? Colors.amber : Colors.white,
+                    ),
+                    tooltip: isUrdu ? 'فلیش آن/آف' : 'Toggle Flashlight',
+                    onPressed: () async {
+                      await _controller.toggleTorch();
+                      setState(() => _isFlashOn = !_isFlashOn);
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white),
+                    tooltip: isUrdu ? 'کیمرہ تبدیل کریں' : 'Switch Camera',
+                    onPressed: () => _controller.switchCamera(),
+                  ),
+                ],
+              );
             },
-          ),
-          IconButton(
-            icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white),
-            tooltip: 'Switch Camera',
-            onPressed: () => _controller.switchCamera(),
           ),
         ],
       ),
@@ -145,7 +155,9 @@ class _EmergencyQrScannerScreenState extends State<EmergencyQrScannerScreen> {
                           foregroundColor: Colors.white,
                         ),
                         onPressed: () => _controller.start(),
-                        child: const Text('Retry Camera'),
+                        child: Text(Directionality.of(context) == TextDirection.rtl
+                            ? 'کیمرہ دوبارہ شروع کریں'
+                            : 'Retry Camera'),
                       ),
                     ],
                   ),

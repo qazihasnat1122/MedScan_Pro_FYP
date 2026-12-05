@@ -1,3 +1,4 @@
+import '../../providers/app_settings_providers.dart';
 import '../../providers/medication_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../models/prescription_model.dart';
@@ -143,37 +144,44 @@ class _PrescriptionUploadScreenState
   }
 
   Future<bool> _showExternalAiConsentDialog() async {
+    final strings = ref.read(appStringsProvider);
     final consented = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.privacy_tip_outlined, color: Color(0xFF087F8C)),
-            SizedBox(width: 10),
+            const Icon(Icons.privacy_tip_outlined, color: Color(0xFF087F8C)),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'External AI Processing Consent',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                strings.externalAiConsentTitle,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Before proceeding, please review how your prescription is processed:',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              strings.externalAiConsentSubtitle,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             Text(
-              '• Your selected prescription image or PDF will be securely sent to an external AI service (Google Gemini via MedScan Pro\'s authenticated backend) solely to extract visible text and medication details.\n'
-              '• AI extraction is for text transcription only — it does NOT provide medical diagnosis, treatment advice, or verify clinical accuracy.\n'
-              '• Missing or unclear fields will be highlighted for your manual review. Nothing is saved until you review and confirm.',
-              style: TextStyle(
+              strings.isUrdu
+                  ? '• آپ کے نسخے کو بغیر محفوظ کیے صرف نظر آنے والے متن اور ادویات کی تفصیلات اخذ کرنے کے لیے عارضی طور پر پروسیس کیا جاتا ہے۔\n'
+                    '• اے آئی صرف متن اخذ کرنے کے لیے ہے — یہ طبی تشخیص یا علاج کا مشورہ فراہم نہیں کرتا۔\n'
+                    '• نامکمل یا غیر واضح خانے دستی جائزے کے لیے نمایاں کیے جائیں گے۔ آپ کی تصدیق تک کچھ بھی محفوظ نہیں ہوتا۔\n'
+                    '• آپ کسی بھی وقت انکار کر کے آن ڈیوائس او سی آر یا دستی اندراج کا انتخاب کر سکتے ہیں۔'
+                  : '• Your prescription is processed ephemerally with zero image retention solely to extract visible text and medication details.\n'
+                    '• AI extraction is for text transcription only — it does NOT provide medical diagnosis, treatment advice, or verify clinical accuracy.\n'
+                    '• Missing or unclear fields will be highlighted for your manual review. Nothing is saved until you review and confirm.\n'
+                    '• You can decline at any time and use instant On-Device OCR or manual entry.',
+              style: const TextStyle(
                 fontSize: 12.5,
                 height: 1.45,
                 color: Color(0xFF334155),
@@ -185,7 +193,7 @@ class _PrescriptionUploadScreenState
           TextButton(
             key: const Key('ai_consent_cancel_button'),
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(strings.cancel),
           ),
           ElevatedButton(
             key: const Key('ai_consent_confirm_button'),
@@ -197,7 +205,7 @@ class _PrescriptionUploadScreenState
               ),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('I Consent & Extract'),
+            child: Text(strings.iConsentAndExtract),
           ),
         ],
       ),
@@ -351,12 +359,13 @@ class _PrescriptionUploadScreenState
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     const primaryTeal = Color(0xFF087F8C);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Import Prescription'),
+        title: Text(strings.importPrescription),
         backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
         foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
         elevation: 0,
@@ -376,19 +385,19 @@ class _PrescriptionUploadScreenState
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: primaryTeal.withValues(alpha: 0.3)),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.verified_user_outlined,
                     color: primaryTeal,
                     size: 20,
                   ),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Import a clear photo or PDF of your prescription. You will review and confirm every extracted field before anything is saved to your history.',
-                      style: TextStyle(fontSize: 12.5, height: 1.35),
+                      strings.importPrescriptionSubtitle,
+                      style: const TextStyle(fontSize: 12.5, height: 1.35),
                     ),
                   ),
                 ],
@@ -446,13 +455,30 @@ class _PrescriptionUploadScreenState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (_errorMessage != null &&
+                              (_errorMessage!.toLowerCase().contains('signed') ||
+                               _errorMessage!.toLowerCase().contains('sign in') ||
+                               _errorMessage!.toLowerCase().contains('authentication')))
+                            ElevatedButton.icon(
+                              key: const Key('signin_redirect_button'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF087F8C),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () => context.push('/auth'),
+                              icon: const Icon(Icons.login_rounded, size: 16),
+                              label: Text(strings.signInToAccount),
+                            ),
                           OutlinedButton.icon(
                             key: const Key('retry_extraction_button'),
                             onPressed: _isExtracting
                                 ? null
                                 : _requestConsentAndExtract,
                             icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Retry AI Extraction'),
+                            label: Text(strings.retryAiExtraction),
                           ),
                           if (!_selectedFile!.isPdf ||
                               _selectedFile!.previewImagePaths.isNotEmpty)
@@ -465,7 +491,7 @@ class _PrescriptionUploadScreenState
                                 Icons.document_scanner_outlined,
                                 size: 16,
                               ),
-                              label: const Text('Use On-Device OCR'),
+                              label: Text(strings.useOnDeviceOcr),
                             ),
                           TextButton.icon(
                             key: const Key('manual_entry_fallback_button'),
@@ -473,7 +499,7 @@ class _PrescriptionUploadScreenState
                                 ? null
                                 : _openManualReviewWithPreview,
                             icon: const Icon(Icons.edit_note_rounded, size: 16),
-                            label: const Text('Enter Manually'),
+                            label: Text(strings.enterManually),
                           ),
                         ],
                       ),
@@ -526,6 +552,7 @@ class _PrescriptionUploadScreenState
   }
 
   Widget _buildSourceSelectionCard(Color primaryTeal, bool isDark) {
+    final strings = ref.read(appStringsProvider);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -544,7 +571,7 @@ class _PrescriptionUploadScreenState
           ),
           const SizedBox(height: 14),
           Text(
-            'Select Prescription Source',
+            strings.selectPrescriptionSource,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -552,10 +579,10 @@ class _PrescriptionUploadScreenState
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Capture a photo with your camera, choose an image from your gallery, or upload a single/multi-page PDF prescription.',
+          Text(
+            strings.selectPrescriptionSourceDesc,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFF64748B),
               fontSize: 13,
               height: 1.4,
@@ -569,7 +596,7 @@ class _PrescriptionUploadScreenState
                   key: const Key('pick_camera_button'),
                   onPressed: () => _pickImage(ImageSource.camera),
                   icon: const Icon(Icons.camera_alt_outlined),
-                  label: const Text('Camera'),
+                  label: Text(strings.camera),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primaryTeal,
                     side: BorderSide(color: primaryTeal),
@@ -586,7 +613,7 @@ class _PrescriptionUploadScreenState
                   key: const Key('pick_gallery_button'),
                   onPressed: () => _pickImage(ImageSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Gallery'),
+                  label: Text(strings.gallery),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryTeal,
                     foregroundColor: Colors.white,
@@ -606,7 +633,7 @@ class _PrescriptionUploadScreenState
               key: const Key('pick_pdf_button'),
               onPressed: _pickPdf,
               icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('Upload PDF Document'),
+              label: Text(strings.uploadPdfDocument),
               style: OutlinedButton.styleFrom(
                 foregroundColor: primaryTeal,
                 side: BorderSide(color: primaryTeal),
@@ -627,6 +654,7 @@ class _PrescriptionUploadScreenState
     Color primaryTeal,
     bool isDark,
   ) {
+    final strings = ref.read(appStringsProvider);
     final previewPaths = file.previewImagePaths;
     final hasVisualPreview =
         previewPaths.isNotEmpty && File(previewPaths.first).existsSync();
@@ -677,7 +705,7 @@ class _PrescriptionUploadScreenState
               ),
               IconButton(
                 key: const Key('cancel_selected_file_button'),
-                tooltip: 'Cancel & Remove File',
+                tooltip: strings.cancelAndRemoveFile,
                 icon: const Icon(Icons.close_rounded, color: Color(0xFFDC2626)),
                 onPressed: _cancelSelection,
               ),
@@ -770,9 +798,9 @@ class _PrescriptionUploadScreenState
               ),
             ),
             icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-            label: const Text(
-              'Extract Prescription with AI',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            label: Text(
+              strings.extractPrescriptionWithAi,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             onPressed: _requestConsentAndExtract,
           ),
@@ -784,7 +812,7 @@ class _PrescriptionUploadScreenState
                   key: const Key('change_file_button'),
                   onPressed: _cancelSelection,
                   icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                  label: const Text('Cancel / Choose Another'),
+                  label: Text(strings.cancelChooseAnother),
                 ),
               ),
             ],
@@ -799,6 +827,7 @@ class _PrescriptionUploadScreenState
     Color primaryTeal,
     bool isDark,
   ) {
+    final strings = ref.read(appStringsProvider);
     final prescriptionsAsync = ref.watch(userPrescriptionsProvider);
     final prescriptions = prescriptionsAsync.value ?? [];
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
@@ -821,16 +850,19 @@ class _PrescriptionUploadScreenState
               color: Color(0xFF087F8C),
             ),
             const SizedBox(width: 8),
-            Text(
-              'Saved Prescriptions',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: textPrimary,
+            Expanded(
+              child: Text(
+                strings.savedPrescriptions,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const Spacer(),
-            if (prescriptions.isNotEmpty)
+            if (prescriptions.isNotEmpty) ...[
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -838,7 +870,7 @@ class _PrescriptionUploadScreenState
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  ' Stored',
+                  strings.isUrdu ? '${prescriptions.length} محفوظ شدہ' : '${prescriptions.length} Stored',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -846,6 +878,7 @@ class _PrescriptionUploadScreenState
                   ),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -863,7 +896,7 @@ class _PrescriptionUploadScreenState
                   Icon(Icons.receipt_long_outlined, size: 38, color: textMuted),
                   const SizedBox(height: 8),
                   Text(
-                    'No saved prescriptions yet',
+                    strings.noSavedPrescriptionsYet,
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 14,
@@ -872,7 +905,7 @@ class _PrescriptionUploadScreenState
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Capture or upload a prescription above. Confirmed records will appear here securely.',
+                    strings.noSavedPrescriptionsDesc,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: textMuted, fontSize: 12),
                   ),
@@ -887,85 +920,136 @@ class _PrescriptionUploadScreenState
                 rx.imagePath.toLowerCase().endsWith('.pdf');
             final dateStr = rx.prescriptionDate.isNotEmpty
                 ? rx.prescriptionDate
-                : rx.uploadedAt.toString().split(' ').first;
-            final medNames = rx.extractedMedicines.isNotEmpty
-                ? rx.extractedMedicines.take(3).join(', ')
-                : 'No structured medicines listed';
+                : '${rx.uploadedAt.day}/${rx.uploadedAt.month}/${rx.uploadedAt.year}';
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: isPdf
-                          ? const Color(0xFFEF4444).withValues(alpha: 0.12)
-                          : primaryTeal.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      isPdf
-                          ? Icons.picture_as_pdf_outlined
-                          : Icons.image_outlined,
-                      color: isPdf ? const Color(0xFFEF4444) : primaryTeal,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            String medNames;
+            if (rx.structuredMedicines.isNotEmpty) {
+              final names = rx.structuredMedicines
+                  .map(
+                    (m) => (m['medicine_name'] ??
+                            m['medicineName'] ??
+                            m['name'] ??
+                            '')
+                        .toString()
+                        .trim(),
+                  )
+                  .where((n) => n.isNotEmpty)
+                  .toList();
+              medNames = names.isNotEmpty
+                  ? names.take(3).join(', ')
+                  : 'Confirmed prescription record';
+            } else if (rx.extractedMedicines.isNotEmpty) {
+              medNames = rx.extractedMedicines.take(3).join(', ');
+            } else {
+              medNames = 'Confirmed prescription record';
+            }
+
+            return Material(
+              color: Colors.transparent,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _viewPrescriptionDetails(rx),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Text(
-                              isPdf ? 'PDF Prescription' : 'Prescription Photo',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: textPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '• $dateStr',
-                              style: TextStyle(fontSize: 12, color: textMuted),
-                            ),
-                          ],
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: isPdf
+                                ? const Color(0xFFEF4444).withValues(alpha: 0.12)
+                                : primaryTeal.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            isPdf
+                                ? Icons.picture_as_pdf_outlined
+                                : Icons.image_outlined,
+                            color:
+                                isPdf ? const Color(0xFFEF4444) : primaryTeal,
+                            size: 22,
+                          ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          medNames,
-                          style: TextStyle(fontSize: 12, color: textMuted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 2,
+                                children: [
+                                  Text(
+                                    isPdf
+                                        ? 'PDF Prescription'
+                                        : 'Prescription Photo',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '• $dateStr',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                medNames,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.visibility_outlined, size: 20),
+                          tooltip: strings.viewPrescriptionDetails,
+                          padding: const EdgeInsets.all(8),
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _viewPrescriptionDetails(rx),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: Colors.redAccent,
+                          ),
+                          tooltip: 'Delete Prescription',
+                          padding: const EdgeInsets.all(8),
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _confirmDeletePrescription(rx),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.visibility_outlined, size: 20),
-                    tooltip: 'View Prescription Details',
-                    onPressed: () => _viewPrescriptionDetails(rx),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      size: 20,
-                      color: Colors.redAccent,
-                    ),
-                    tooltip: 'Delete Prescription',
-                    onPressed: () => _confirmDeletePrescription(rx),
-                  ),
-                ],
+                ),
               ),
             );
           }),
@@ -973,16 +1057,238 @@ class _PrescriptionUploadScreenState
     );
   }
 
+  Widget _buildClinicalDetailRow(String label, String value, bool isDark) {
+    final textMuted =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final textPrimary =
+        isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final isUnknown = value.toLowerCase() == 'unknown' || value.trim().isEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 90,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              isUnknown ? 'Unknown' : value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isUnknown ? FontWeight.normal : FontWeight.w600,
+                color:
+                    isUnknown ? textMuted.withValues(alpha: 0.8) : textPrimary,
+                fontStyle: isUnknown ? FontStyle.italic : FontStyle.normal,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrescriptionMedicineCard(
+    Map<String, dynamic> item,
+    bool isDark,
+    Color primaryTeal,
+  ) {
+    final name = (item['medicine_name'] ??
+            item['medicineName'] ??
+            item['name'] ??
+            '')
+        .toString()
+        .trim();
+    final brand = (item['brand'] ?? '').toString().trim();
+    final strength = (item['strength'] ?? '').toString().trim();
+    final dosage = (item['dosage_instructions'] ??
+            item['dosageInstructions'] ??
+            item['dosage'] ??
+            '')
+        .toString()
+        .trim();
+    final route = (item['route'] ??
+            item['dosage_form'] ??
+            item['dosageForm'] ??
+            '')
+        .toString()
+        .trim();
+    final freq = (item['frequency'] ?? '').toString().trim();
+    final duration = (item['duration'] ?? '').toString().trim();
+    final durationDays = item['duration_days'] ?? item['durationDays'];
+    final timing = (item['timing'] ?? '').toString().trim();
+    final special = (item['special_instructions'] ??
+            item['specialInstructions'] ??
+            '')
+        .toString()
+        .trim();
+
+    final effectiveStrength = strength.isNotEmpty ? strength : 'Unknown';
+    final effectiveDosage = dosage.isNotEmpty
+        ? dosage
+        : (route.isNotEmpty ? route : 'Unknown');
+    final effectiveFreq = freq.isNotEmpty ? freq : 'Unknown';
+    final effectiveDuration = duration.isNotEmpty
+        ? duration
+        : (durationDays is num && durationDays > 0
+            ? '$durationDays days'
+            : 'Unknown');
+
+    final displayName = name.isNotEmpty ? name : 'Prescribed Medicine';
+    final hasBrandDiff =
+        brand.isNotEmpty && brand.toLowerCase() != name.toLowerCase();
+    final textPrimary =
+        isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: primaryTeal.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.medication_outlined,
+                  size: 16,
+                  color: primaryTeal,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  displayName + (hasBrandDiff ? ' ($brand)' : ''),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+              if (effectiveStrength != 'Unknown')
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: primaryTeal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    effectiveStrength,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: primaryTeal,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Divider(
+            height: 1,
+            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          ),
+          const SizedBox(height: 6),
+          _buildClinicalDetailRow('Strength:', effectiveStrength, isDark),
+          _buildClinicalDetailRow('Dosage:', effectiveDosage, isDark),
+          _buildClinicalDetailRow('Frequency:', effectiveFreq, isDark),
+          _buildClinicalDetailRow('Duration:', effectiveDuration, isDark),
+          if (timing.isNotEmpty)
+            _buildClinicalDetailRow('Timing:', timing, isDark),
+          if (special.isNotEmpty)
+            _buildClinicalDetailRow('Instructions:', special, isDark),
+        ],
+      ),
+    );
+  }
+
+  Map<String, dynamic> _parseExtractedMedicineSummary(String text) {
+    final parts = text.split('•').map((s) => s.trim()).toList();
+    final first = parts.isNotEmpty ? parts[0] : text;
+
+    final strengthMatch = RegExp(
+      r'(\d+(?:\.\d+)?\s*(?:mg|g|mcg|ml|iu|%))\b',
+      caseSensitive: false,
+    ).firstMatch(first);
+    String strength = strengthMatch != null ? strengthMatch.group(1)! : '';
+
+    final brandMatch = RegExp(r'\(([^)]+)\)').firstMatch(first);
+    String brand = brandMatch != null ? brandMatch.group(1)! : '';
+
+    String name = first;
+    if (brand.isNotEmpty) {
+      name = name.replaceFirst('($brand)', '').trim();
+    }
+    if (strength.isNotEmpty) {
+      name = name.replaceFirst(strength, '').trim();
+    }
+    name = name.trim();
+    if (name.isEmpty) name = first;
+
+    String frequency = parts.length > 1 ? parts[1] : '';
+    String duration = parts.length > 2 ? parts[2] : '';
+
+    return {
+      'medicine_name': name,
+      'brand': brand,
+      'strength': strength,
+      'dosage_instructions': '',
+      'frequency': frequency,
+      'duration': duration,
+    };
+  }
+
   void _viewPrescriptionDetails(PrescriptionModel rx) {
+    final strings = ref.read(appStringsProvider);
+    const primaryTeal = Color(0xFF087F8C);
+    final isPdf =
+        rx.mimeType.contains('pdf') ||
+        rx.imagePath.toLowerCase().endsWith('.pdf');
+
+    // Prepare medicine detail items
+    final List<Map<String, dynamic>> medicineCards = [];
+    if (rx.structuredMedicines.isNotEmpty) {
+      medicineCards.addAll(rx.structuredMedicines);
+    } else if (rx.extractedMedicines.isNotEmpty) {
+      for (final text in rx.extractedMedicines) {
+        medicineCards.add(_parseExtractedMedicineSummary(text));
+      }
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final cardBg = Theme.of(ctx).cardColor;
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+
         return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          maxChildSize: 0.9,
+          initialChildSize: 0.65,
+          maxChildSize: 0.92,
           minChildSize: 0.4,
           builder: (_, scrollCtrl) {
             return Container(
@@ -1009,16 +1315,18 @@ class _PrescriptionUploadScreenState
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Icon(Icons.receipt_long, color: Color(0xFF087F8C)),
+                      const Icon(Icons.receipt_long, color: primaryTeal),
                       const SizedBox(width: 8),
-                      const Text(
-                        'Prescription Details',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          strings.prescriptionDetails,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
                       IconButton(
                         icon: const Icon(Icons.close),
                         onPressed: () => Navigator.pop(ctx),
@@ -1028,97 +1336,128 @@ class _PrescriptionUploadScreenState
                   const Divider(),
                   if (rx.prescriptionDate.isNotEmpty) ...[
                     Text(
-                      'Prescription Date: ',
+                      '${strings.prescriptionDateLabel}: ${rx.prescriptionDate}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                   ],
                   Text(
-                    'Uploaded: ',
+                    '${strings.isUrdu ? "اپ لوڈ:" : "Uploaded:"} ${rx.uploadedAt.day}/${rx.uploadedAt.month}/${rx.uploadedAt.year}',
                     style: const TextStyle(color: Colors.grey, fontSize: 13),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Extracted Medications:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+
+                  // Confirmed Medicine Details
+                  Text(
+                    '${strings.isUrdu ? "تصدیق شدہ ادویات" : "Confirmed Medications"} (${medicineCards.length}):',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  if (rx.extractedMedicines.isEmpty)
-                    const Text(
-                      'No medications listed.',
-                      style: TextStyle(color: Colors.grey),
+                  if (medicineCards.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        strings.noConfirmedMedicationsListed,
+                        style: const TextStyle(color: Colors.grey),
+                      ),
                     )
                   else
-                    ...rx.extractedMedicines.map(
-                      (m) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.circle,
-                              size: 8,
-                              color: Color(0xFF087F8C),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                m,
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ),
-                          ],
-                        ),
+                    ...medicineCards.map(
+                      (item) => _buildPrescriptionMedicineCard(
+                        item,
+                        isDark,
+                        primaryTeal,
                       ),
                     ),
-                  if (rx.imagePath.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Original Attachment:',
+
+                  // Original Attachment Section
+                  if (rx.imagePath.trim().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      strings.originalAttachment,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
                     const SizedBox(height: 8),
                     InkWell(
+                      key: const Key('view_original_prescription_action'),
                       onTap: () => _showPrescriptionAttachmentDialog(
                         path: rx.imagePath,
                         mimeType: rx.mimeType,
                       ),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF087F8C).withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(10),
+                          color: primaryTeal.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0xFF087F8C).withValues(alpha: 0.25),
+                            color: primaryTeal.withValues(alpha: 0.25),
                           ),
                         ),
                         child: Row(
                           children: [
-                            Icon(
-                              rx.mimeType.contains('pdf')
-                                  ? Icons.picture_as_pdf
-                                  : Icons.image,
-                              color: const Color(0xFF087F8C),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: isPdf
+                                    ? const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.12)
+                                    : primaryTeal.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(
+                                isPdf
+                                    ? Icons.picture_as_pdf_outlined
+                                    : Icons.image_outlined,
+                                color: isPdf
+                                    ? const Color(0xFFEF4444)
+                                    : primaryTeal,
+                                size: 22,
+                              ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Expanded(
-                              child: Text(
-                                rx.imagePath.split('/').last.split('\\').last,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.viewOriginalPrescription,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryTeal,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isPdf
+                                        ? (strings.isUrdu ? 'اصل منسلک پی ڈی ایف' : 'Original PDF Attachment')
+                                        : (strings.isUrdu ? 'اصل اسکین شدہ تصویر' : 'Original Scanned Image'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 8),
-                            const Icon(
-                              Icons.open_in_new,
-                              size: 16,
-                              color: Color(0xFF087F8C),
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                              color: primaryTeal,
                             ),
                           ],
                         ),
@@ -1135,18 +1474,19 @@ class _PrescriptionUploadScreenState
   }
 
   Future<void> _confirmDeletePrescription(PrescriptionModel rx) async {
+    final strings = ref.read(appStringsProvider);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Prescription?'),
-        content: const Text(
-          'Are you sure you want to delete this prescription? This action permanently removes the stored record. Active medication alarms will remain preserved.',
+        title: Text(strings.deletePrescriptionTitle),
+        content: Text(
+          strings.deletePrescriptionConfirmPrompt,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(strings.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -1154,7 +1494,7 @@ class _PrescriptionUploadScreenState
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(strings.delete),
           ),
         ],
       ),
@@ -1169,8 +1509,8 @@ class _PrescriptionUploadScreenState
             .deletePrescription(rx, currentUserId: uid);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Prescription deleted successfully.'),
+            SnackBar(
+              content: Text(strings.prescriptionDeletedSuccess),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -1179,7 +1519,7 @@ class _PrescriptionUploadScreenState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not delete prescription: '),
+              content: Text('${strings.couldNotDeletePrescription} ${strings.formatUserError(e)}'),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -1192,6 +1532,7 @@ class _PrescriptionUploadScreenState
     required String path,
     required String mimeType,
   }) {
+    final strings = ref.read(appStringsProvider);
     final cleanPath = path.trim();
     if (cleanPath.isEmpty) return;
     final isPdf = mimeType.contains('pdf') || cleanPath.toLowerCase().endsWith('.pdf');
@@ -1209,7 +1550,9 @@ class _PrescriptionUploadScreenState
             children: [
               AppBar(
                 title: Text(
-                  isPdf ? 'PDF Document' : 'Prescription Image',
+                  isPdf
+                      ? (strings.isUrdu ? 'پی ڈی ایف دستاویز' : 'PDF Document')
+                      : (strings.isUrdu ? 'نسخے کی تصویر' : 'Prescription Image'),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 automaticallyImplyLeading: false,
@@ -1217,7 +1560,7 @@ class _PrescriptionUploadScreenState
                   if (isRemote)
                     IconButton(
                       icon: const Icon(Icons.open_in_new),
-                      tooltip: 'Open Link',
+                      tooltip: strings.openLink,
                       onPressed: () {
                         const MethodChannel('com.medscan.pro/document_picker')
                             .invokeMethod('launchExternalUri', {'uri': cleanPath});
@@ -1231,7 +1574,7 @@ class _PrescriptionUploadScreenState
               ),
               Flexible(
                 child: isPdf
-                    ? Padding(
+                    ? SingleChildScrollView(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -1246,16 +1589,22 @@ class _PrescriptionUploadScreenState
                               cleanPath.split('/').last.split('\\').last,
                               style: const TextStyle(fontWeight: FontWeight.bold),
                               textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
                               onPressed: () {
-                                final uri = isRemote ? cleanPath : 'file://';
-                                const MethodChannel('com.medscan.pro/document_picker')
-                                    .invokeMethod('launchExternalUri', {'uri': uri});
+                                final uri =
+                                    isRemote ? cleanPath : 'file://$cleanPath';
+                                const MethodChannel(
+                                  'com.medscan.pro/document_picker',
+                                ).invokeMethod('launchExternalUri', {
+                                  'uri': uri,
+                                });
                               },
                               icon: const Icon(Icons.open_in_new, size: 18),
-                              label: const Text('Open PDF in System Viewer'),
+                              label: Text(strings.openPdfSystemViewer),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF087F8C),
                                 foregroundColor: Colors.white,
@@ -1272,27 +1621,53 @@ class _PrescriptionUploadScreenState
                             ? Image.network(
                                 cleanPath,
                                 fit: BoxFit.contain,
-                                loadingBuilder: (c, child, progress) => progress == null
-                                    ? child
-                                    : const Center(
-                                        child: Padding(
-                                          padding: EdgeInsets.all(32),
-                                          child: CircularProgressIndicator(),
-                                        ),
-                                      ),
-                                errorBuilder: (context, error, stackTrace) => const Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: Text('Unable to load prescription image from cloud.'),
+                                loadingBuilder: (c, child, progress) =>
+                                    progress == null
+                                        ? child
+                                        : const Center(
+                                            child: Padding(
+                                              padding: EdgeInsets.all(32),
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            ),
+                                          ),
+                                errorBuilder:
+                                    (context, error, stackTrace) =>
+                                        Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(32),
+                                    child: Text(
+                                      strings.unableLoadPrescriptionCloud,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
                                 ),
                               )
-                            : Image.file(
-                                File(cleanPath),
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) => const Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: Text('Original file not found on local device storage.'),
-                                ),
-                              ),
+                            : (File(cleanPath).existsSync()
+                                ? Image.file(
+                                    File(cleanPath),
+                                    fit: BoxFit.contain,
+                                    errorBuilder:
+                                        (context, error, stackTrace) =>
+                                            Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(32),
+                                        child: Text(
+                                          strings.originalFileCouldNotBeDisplayed,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(32),
+                                      child: Text(
+                                        strings.originalFileNotFoundLocal,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  )),
                       ),
               ),
             ],

@@ -234,42 +234,93 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         CupertinoSlidingSegmentedControl<ThemeMode>(
                           groupValue: themeMode,
-                          children: const {
+                          backgroundColor: isDark
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFFE2E8F0),
+                          thumbColor: isDark
+                              ? const Color(0xFF0D9488)
+                              : Colors.white,
+                          padding: const EdgeInsets.all(3),
+                          children: {
                             ThemeMode.light: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.wb_sunny_rounded, size: 13),
-                                  SizedBox(width: 4),
+                                  Icon(
+                                    Icons.wb_sunny_rounded,
+                                    size: 14,
+                                    color: themeMode == ThemeMode.light
+                                        ? (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A))
+                                        : (isDark
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF475569)),
+                                  ),
+                                  const SizedBox(width: 5),
                                   Text(
-                                    'Light',
+                                    strings.light,
                                     style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.bold,
+                                      inherit: false,
+                                      fontFamily: AppTheme.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: themeMode == ThemeMode.light
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: themeMode == ThemeMode.light
+                                          ? (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A))
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
+                                      textBaseline: TextBaseline.alphabetic,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             ThemeMode.dark: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.nightlight_round, size: 13),
-                                  SizedBox(width: 4),
+                                  Icon(
+                                    Icons.nightlight_round,
+                                    size: 14,
+                                    color: themeMode == ThemeMode.dark
+                                        ? (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0F172A))
+                                        : (isDark
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF475569)),
+                                  ),
+                                  const SizedBox(width: 5),
                                   Text(
-                                    'Dark',
+                                    strings.dark,
                                     style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.bold,
+                                      inherit: false,
+                                      fontFamily: AppTheme.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: themeMode == ThemeMode.dark
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: themeMode == ThemeMode.dark
+                                          ? (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A))
+                                          : (isDark
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF475569)),
+                                      textBaseline: TextBaseline.alphabetic,
                                     ),
                                   ),
                                 ],
@@ -320,8 +371,8 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                               Text(
                                 currentLang == AppLanguage.ur
-                                    ? 'اردو (Urdu Active)'
-                                    : 'English Active',
+                                    ? strings.urduActive
+                                    : strings.englishActive,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
@@ -332,30 +383,62 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         CupertinoSlidingSegmentedControl<AppLanguage>(
                           groupValue: currentLang,
-                          children: const {
+                          backgroundColor: isDark
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFFE2E8F0),
+                          thumbColor: isDark
+                              ? const Color(0xFF0D9488)
+                              : Colors.white,
+                          padding: const EdgeInsets.all(3),
+                          children: {
                             AppLanguage.en: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
                               ),
                               child: Text(
-                                'EN',
+                                'English',
                                 style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.bold,
+                                  inherit: false,
+                                  fontFamily: AppTheme.fontFamily,
+                                  fontSize: 12,
+                                  fontWeight: currentLang == AppLanguage.en
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: currentLang == AppLanguage.en
+                                      ? (isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A))
+                                      : (isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF475569)),
+                                  textBaseline: TextBaseline.alphabetic,
                                 ),
                               ),
                             ),
                             AppLanguage.ur: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
                               ),
                               child: Text(
                                 'اردو',
                                 style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.bold,
+                                  inherit: false,
+                                  fontFamily: AppTheme.fontFamily,
+                                  fontSize: 13,
+                                  height: 1.25,
+                                  fontWeight: currentLang == AppLanguage.ur
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: currentLang == AppLanguage.ur
+                                      ? (isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A))
+                                      : (isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF475569)),
+                                  textBaseline: TextBaseline.alphabetic,
                                 ),
                               ),
                             ),
@@ -416,7 +499,7 @@ class ProfileScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                'Audio alerts & scheduled push notifications',
+                                strings.alarmsSubtitle,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: textMuted,
@@ -485,8 +568,8 @@ class ProfileScreen extends ConsumerWidget {
                 textMuted: textMuted,
                 icon: Icons.qr_code_rounded,
                 iconColor: AppColors.primary,
-                title: 'Emergency Medical QR Code',
-                subtitle: 'Offline emergency access card for first responders',
+                title: strings.emergencyMedicalQr,
+                subtitle: strings.emergencyQrSubtitle,
                 onTap: () => context.push('/emergency/qr'),
               ),
               const SizedBox(height: 20),
@@ -503,7 +586,7 @@ class ProfileScreen extends ConsumerWidget {
                 icon: Icons.notification_important_rounded,
                 iconColor: const Color(0xFFD97706),
                 title: strings.safetyAlerts,
-                subtitle: 'Official batch recall notices & adulteration flags',
+                subtitle: strings.safetyAlertsDesc,
                 onTap: () => context.push('/safety/alerts'),
               ),
               _buildActionTile(
@@ -514,8 +597,8 @@ class ProfileScreen extends ConsumerWidget {
                 textMuted: textMuted,
                 icon: Icons.history_rounded,
                 iconColor: const Color(0xFF0284C7),
-                title: 'Scan History',
-                subtitle: 'Log of genuine and inspected medicine scans',
+                title: strings.scanHistory,
+                subtitle: strings.scanHistoryDesc,
                 onTap: () => context.push('/safety/history'),
               ),
               const SizedBox(height: 20),
@@ -572,16 +655,16 @@ class ProfileScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      children: const [
-                        Icon(
+                      children: [
+                        const Icon(
                           Icons.warning_amber_rounded,
                           color: AppColors.error,
                           size: 18,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
-                          'Account Session',
-                          style: TextStyle(
+                          strings.accountSession,
+                          style: const TextStyle(
                             color: AppColors.error,
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -592,7 +675,7 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Signing out clears active temporary session tokens. Your saved medications and scan history remain securely backed up in Cloud Firestore.',
+                      strings.accountSessionNotice,
                       style: TextStyle(
                         fontSize: 11,
                         color: isDark
@@ -634,7 +717,7 @@ class ProfileScreen extends ConsumerWidget {
 
   static Widget _buildSectionHeader(String title, Color textColor) {
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: Text(
         title.toUpperCase(),
         style: TextStyle(
@@ -662,14 +745,18 @@ class ProfileScreen extends ConsumerWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: cardBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
         boxShadow: Theme.of(context).brightness == Brightness.dark
             ? []
             : AppColors.subtleShadow,
       ),
-      child: ListTile(
+      child: Material(
+        color: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: borderColor),
+        ),
+        child: ListTile(
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -695,6 +782,7 @@ class ProfileScreen extends ConsumerWidget {
         trailing: Icon(Icons.chevron_right_rounded, color: textMuted, size: 20),
         onTap: onTap,
       ),
-    );
+    ),
+  );
   }
 }

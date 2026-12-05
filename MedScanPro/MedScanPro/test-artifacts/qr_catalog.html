@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedScan Pro — Local QR Verification Demonstration Catalog</title>
+    <style>
+        :root {
+            --primary: #14B8A6;
+            --primary-dark: #0F766E;
+            --navy: #0F172A;
+            --slate: #475569;
+            --light-bg: #F8FAFC;
+            --border: #E2E8F0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--light-bg);
+            color: var(--navy);
+            padding: 30px 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            background: white;
+            padding: 24px 30px;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03);
+        }
+        .brand-pill {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            color: var(--primary);
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+        h1 {
+            font-size: 26px;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            color: var(--navy);
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            font-size: 14px;
+            color: var(--slate);
+            line-height: 1.5;
+        }
+        .instructions-banner {
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin-top: 16px;
+            font-size: 13px;
+            color: #1E40AF;
+            line-height: 1.5;
+        }
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        .filter-btn {
+            background: white;
+            border: 1px solid var(--border);
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--slate);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 20px;
+        }
+        .qr-card {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .qr-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.06);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .badge {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 6px;
+            border: 1px solid;
+            letter-spacing: 0.5px;
+        }
+        .category-tag {
+            font-size: 11px;
+            color: var(--slate);
+            font-weight: 600;
+        }
+        .med-name {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--navy);
+            margin-bottom: 4px;
+        }
+        .generic-sub {
+            font-size: 13px;
+            color: #0F766E;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+        .company-sub {
+            font-size: 12px;
+            color: var(--slate);
+            margin-bottom: 16px;
+        }
+        .qr-preview-box {
+            background: #F8FAFC;
+            border: 1px solid #F1F5F9;
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .qr-img {
+            max-width: 200px;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            background: white;
+        }
+        .meta-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 14px;
+            font-size: 12.5px;
+        }
+        .meta-row {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px dashed #F1F5F9;
+            padding-bottom: 4px;
+        }
+        .meta-label {
+            color: var(--slate);
+            font-weight: 500;
+        }
+        .meta-val {
+            color: var(--navy);
+            font-weight: 600;
+        }
+        .code-val {
+            font-family: monospace;
+            background: #F1F5F9;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .notes-box {
+            background: #F8FAFC;
+            border-left: 3px solid var(--primary);
+            padding: 8px 12px;
+            border-radius: 0 8px 8px 0;
+            margin-top: auto;
+            font-size: 11.5px;
+            color: #334155;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="brand-pill">MedScan Pro FYP • Local Demonstration Test Suite</div>
+            <h1>Pharmaceutical QR Verification Catalog</h1>
+            <p class="subtitle">
+                Comprehensive scannable test codes targeting the local Firebase Emulator (<code>demo-medscan-local</code>).
+                Open this page in full-screen on your computer and scan directly with your Infinix X6528 physical smartphone.
+            </p>
+            <div class="instructions-banner">
+                <strong>How to Demo:</strong>
+                1. Ensure mobile app is running with <code>--dart-define=FIREBASE_EMULATOR_HOST=192.168.100.8</code>.<br>
+                2. Navigate to <strong>Smart Scanner</strong> on mobile and aim camera at any QR card below.<br>
+                3. The app instantly locks the barcode string and verifies the medicine and batch against the local Firestore vault.
+            </div>
+        </header>
+
+        <div class="filter-bar">
+            <button class="filter-btn active" onclick="filterCards('all')">All Scenarios (25)</button>
+            <button class="filter-btn" onclick="filterCards('active')">Valid Active Batches</button>
+            <button class="filter-btn" onclick="filterCards('recalled')">Recalled Batches (Safety Warning)</button>
+            <button class="filter-btn" onclick="filterCards('expired')">Expired Batches (Safety Warning)</button>
+            <button class="filter-btn" onclick="filterCards('unregistered')">Unknown / Fake QR (Unable to Verify)</button>
+        </div>
+
+        <div class="grid" id="cardGrid">
+            
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Analgesic / Antipyretic</span>
+            </div>
+            
+            <h3 class="med-name">Panadol 500mg Tablets</h3>
+            <p class="generic-sub">Paracetamol • 500mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/pan_2026_qr.png" alt="PAN-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">PAN-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-PAN-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">01/2028 (2028-01-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Reference matched, valid active batch in manufacturer vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="recalled">
+            <div class="card-header">
+                <span class="badge" style="background: #FEF2F2; color: #EF4444; border-color: #FECACA;">
+                    RECALLED
+                </span>
+                <span class="category-tag">Analgesic / Antipyretic</span>
+            </div>
+            
+            <h3 class="med-name">Panadol 500mg Tablets</h3>
+            <p class="generic-sub">Paracetamol • 500mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/recall_99_qr.png" alt="RECALL-99-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">RECALL-99-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-RECALL-99</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">10/2027 (2027-10-01)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #EF4444;">Safety Alert / Recalled (Red)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Safety Alert: Batch status is RECALLED (packaging seal failure).</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Antibiotic</span>
+            </div>
+            
+            <h3 class="med-name">Augmentin 625mg Tablets</h3>
+            <p class="generic-sub">Amoxicillin + Clavulanic Acid • 625mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/aug_2026_qr.png" alt="AUG-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">AUG-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-AUG-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">01/2028 (2028-01-20)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Reference matched, active antibiotic batch.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Diabetes</span>
+            </div>
+            
+            <h3 class="med-name">Getryl 2mg Tablets</h3>
+            <p class="generic-sub">Glimepiride • 2mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/get_2026_qr.png" alt="GET-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">GET-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-GET-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">03/2028 (2028-03-10)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Reference matched, active oral hypoglycemic batch.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Analgesic / Antipyretic</span>
+            </div>
+            
+            <h3 class="med-name">Disprin 300mg Soluble Tablets</h3>
+            <p class="generic-sub">Aspirin (Acetylsalicylic Acid) • 300mg</p>
+            <p class="company-sub">Reckitt Benckiser Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/dsp_2026_qr.png" alt="DSP-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">DSP-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-DSP-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">11/2027 (2027-11-30)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Fast-dissolving effervescent soluble formulation verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Pain / Anti-Inflammatory</span>
+            </div>
+            
+            <h3 class="med-name">Brufen 400mg Tablets</h3>
+            <p class="generic-sub">Ibuprofen • 400mg</p>
+            <p class="company-sub">Abbott Laboratories Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/bru_2026_qr.png" alt="BRU-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">BRU-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-BRU-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">05/2028 (2028-05-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Anti-inflammatory NSAID reference verified against local vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Antibiotic</span>
+            </div>
+            
+            <h3 class="med-name">Azomax 500mg Capsules</h3>
+            <p class="generic-sub">Azithromycin • 500mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/azo_2026_qr.png" alt="AZO-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">AZO-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-AZO-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">09/2027 (2027-09-12)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Macrolide antibiotic active lot verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Antibiotic</span>
+            </div>
+            
+            <h3 class="med-name">Cipro 500mg Tablets</h3>
+            <p class="generic-sub">Ciprofloxacin • 500mg</p>
+            <p class="company-sub">Bayer Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/cip_2026_qr.png" alt="CIP-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">CIP-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-CIP-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">04/2028 (2028-04-18)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Broad-spectrum fluoroquinolone verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Diabetes</span>
+            </div>
+            
+            <h3 class="med-name">Glucophage 500mg Tablets</h3>
+            <p class="generic-sub">Metformin HCl • 500mg</p>
+            <p class="company-sub">Merck Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/glu_2026_qr.png" alt="GLU-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">GLU-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-GLU-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">06/2028 (2028-06-25)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Oral biguanide antidiabetic batch verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Cardiovascular / Blood Pressure</span>
+            </div>
+            
+            <h3 class="med-name">Concor 5mg Tablets</h3>
+            <p class="generic-sub">Bisoprolol Fumarate • 5mg</p>
+            <p class="company-sub">Merck Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/cnc_2026_qr.png" alt="CNC-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">CNC-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-CNC-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">02/2028 (2028-02-14)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Cardioselective beta-blocker verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Cardiovascular / Blood Pressure</span>
+            </div>
+            
+            <h3 class="med-name">Norvasc 5mg Tablets</h3>
+            <p class="generic-sub">Amlodipine Besylate • 5mg</p>
+            <p class="company-sub">Pfizer Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/nor_2026_qr.png" alt="NOR-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">NOR-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-NOR-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">07/2028 (2028-07-20)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Calcium channel blocker for hypertension verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Cardiovascular / Blood Pressure</span>
+            </div>
+            
+            <h3 class="med-name">Cozaar 50mg Tablets</h3>
+            <p class="generic-sub">Losartan Potassium • 50mg</p>
+            <p class="company-sub">Organon Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/coz_2026_qr.png" alt="COZ-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">COZ-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-COZ-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">08/2028 (2028-08-30)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Angiotensin II receptor antagonist (ARB) verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Gastrointestinal</span>
+            </div>
+            
+            <h3 class="med-name">Risek 20mg Capsules</h3>
+            <p class="generic-sub">Omeprazole • 20mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/rsk_2026_qr.png" alt="RSK-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">RSK-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-RSK-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">01/2028 (2028-01-10)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Proton pump inhibitor (PPI) capsule verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="recalled">
+            <div class="card-header">
+                <span class="badge" style="background: #FEF2F2; color: #EF4444; border-color: #FECACA;">
+                    RECALLED
+                </span>
+                <span class="category-tag">Gastrointestinal</span>
+            </div>
+            
+            <h3 class="med-name">Risek 20mg Capsules</h3>
+            <p class="generic-sub">Omeprazole • 20mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/rsk_recall_qr.png" alt="RSK-RECALL-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">RSK-RECALL-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-RSK-RECALL-88</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">06/2027 (2027-06-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #EF4444;">Safety Alert / Recalled (Red)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Safety Alert: Batch status is RECALLED (dissolution non-conformance).</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Gastrointestinal</span>
+            </div>
+            
+            <h3 class="med-name">Nexum 40mg Capsules</h3>
+            <p class="generic-sub">Esomeprazole • 40mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/nex_2026_qr.png" alt="NEX-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">NEX-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-NEX-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">09/2028 (2028-09-01)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Esomeprazole active lot verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="expired">
+            <div class="card-header">
+                <span class="badge" style="background: #FEF2F2; color: #EF4444; border-color: #FECACA;">
+                    EXPIRED
+                </span>
+                <span class="category-tag">Gastrointestinal</span>
+            </div>
+            
+            <h3 class="med-name">Nexum 40mg Capsules</h3>
+            <p class="generic-sub">Esomeprazole • 40mg</p>
+            <p class="company-sub">Getz Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/nex_expired_qr.png" alt="NEX-EXPIRED-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">NEX-EXPIRED-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-NEX-EXP-24</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">01/2024 (2024-01-10)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #EF4444;">Expired Medication Alert (Red)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Expired Medication: Batch expiry date 2024-01-10 has passed.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Gastrointestinal</span>
+            </div>
+            
+            <h3 class="med-name">Motilium 10mg Tablets</h3>
+            <p class="generic-sub">Domperidone • 10mg</p>
+            <p class="company-sub">Johnson & Johnson Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/mot_2026_qr.png" alt="MOT-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">MOT-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-MOT-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">12/2027 (2027-12-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Antiemetic/prokinetic verified against vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Respiratory / Allergy</span>
+            </div>
+            
+            <h3 class="med-name">Zyrtec 10mg Tablets</h3>
+            <p class="generic-sub">Cetirizine Dihydrochloride • 10mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/zyr_2026_qr.png" alt="ZYR-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">ZYR-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-ZYR-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">11/2028 (2028-11-20)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Second-generation antihistamine verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Respiratory / Allergy</span>
+            </div>
+            
+            <h3 class="med-name">Ventolin 4mg Tablets</h3>
+            <p class="generic-sub">Salbutamol • 4mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/ven_2026_qr.png" alt="VEN-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">VEN-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-VEN-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">03/2028 (2028-03-30)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Bronchodilator formulation verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Cardiovascular / Cholesterol</span>
+            </div>
+            
+            <h3 class="med-name">Lipitor 20mg Tablets</h3>
+            <p class="generic-sub">Atorvastatin Calcium • 20mg</p>
+            <p class="company-sub">Pfizer Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/lip_2026_qr.png" alt="LIP-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">LIP-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-LIP-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">10/2028 (2028-10-10)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Lipid-lowering statin verified against manufacturer vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Antiprotozoal / Antibacterial</span>
+            </div>
+            
+            <h3 class="med-name">Flagyl 400mg Tablets</h3>
+            <p class="generic-sub">Metronidazole • 400mg</p>
+            <p class="company-sub">Sanofi-Aventis Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/flg_2026_qr.png" alt="FLG-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">FLG-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-FLG-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">06/2028 (2028-06-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Metronidazole antiprotozoal formulation verified against local vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Analgesic / Antipyretic</span>
+            </div>
+            
+            <h3 class="med-name">Calpol 500mg Tablets</h3>
+            <p class="generic-sub">Paracetamol • 500mg</p>
+            <p class="company-sub">GlaxoSmithKline Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/cal_2026_qr.png" alt="CAL-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">CAL-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-CAL-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">02/2028 (2028-02-28)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Calpol paracetamol active lot verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Pain / Anti-Inflammatory (NSAID)</span>
+            </div>
+            
+            <h3 class="med-name">Voltral 50mg Tablets</h3>
+            <p class="generic-sub">Diclofenac Sodium • 50mg</p>
+            <p class="company-sub">Novartis Pharma Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/vol_2026_qr.png" alt="VOL-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">VOL-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-VOL-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">04/2028 (2028-04-30)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Diclofenac sodium potent anti-inflammatory lot verified.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="active">
+            <div class="card-header">
+                <span class="badge" style="background: #ECFDF5; color: #10B981; border-color: #A7F3D0;">
+                    ACTIVE
+                </span>
+                <span class="category-tag">Antibiotic (Co-Amoxiclav)</span>
+            </div>
+            
+            <h3 class="med-name">Curam 625mg Tablets</h3>
+            <p class="generic-sub">Amoxicillin + Clavulanic Acid • 625mg</p>
+            <p class="company-sub">Sandoz Pakistan</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/cur_2026_qr.png" alt="CUR-2026-QR" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">CUR-2026-QR</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">B-CUR-2026</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">07/2028 (2028-07-15)</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #10B981;">Manufacturer-supported verification (Green)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Co-amoxiclav formulation verified against Sandoz manufacturer vault.</small>
+            </div>
+        </div>
+        
+        <div class="qr-card" data-status="unregistered">
+            <div class="card-header">
+                <span class="badge" style="background: #FFFBEB; color: #F59E0B; border-color: #FDE68A;">
+                    UNREGISTERED
+                </span>
+                <span class="category-tag">Negative Verification Test</span>
+            </div>
+            
+            <h3 class="med-name">Unknown Fake Product</h3>
+            <p class="generic-sub">None • None</p>
+            <p class="company-sub">Unregistered Vendor</p>
+            
+            <div class="qr-preview-box">
+                <img src="./qr_codes/unknown_fake_qr_999.png" alt="UNKNOWN-FAKE-QR-999" class="qr-img" />
+            </div>
+
+            <div class="meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label">QR Payload:</span>
+                    <span class="meta-val code-val">UNKNOWN-FAKE-QR-999</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Batch No:</span>
+                    <span class="meta-val font-bold">FAKE-LOT-000</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expiry Date:</span>
+                    <span class="meta-val font-bold">None</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Expected Result:</span>
+                    <span class="meta-val expected-badge" style="color: #F59E0B;">Unable to verify / No Reference Found (Amber)</span>
+                </div>
+            </div>
+
+            <div class="notes-box">
+                <small><strong>Verification Rule:</strong> Scanned barcode has no matching trusted reference record.</small>
+            </div>
+        </div>
+        
+        </div>
+    </div>
+
+    <script>
+        function filterCards(status) {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+
+            const cards = document.querySelectorAll('.qr-card');
+            cards.forEach(card => {
+                if (status === 'all' || card.dataset.status === status) {
+                    card.style.display = 'flex';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+    </script>
+</body>
+</html>

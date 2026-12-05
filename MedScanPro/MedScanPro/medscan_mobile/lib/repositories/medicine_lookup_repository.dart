@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/medicine_model.dart';
 import '../models/batch_model.dart';
 
@@ -19,28 +20,40 @@ class RankedMedicineMatch {
 class SameSaltCandidate {
   final MedicineModel medicine;
   final bool isExactBioequivalent;
+  final bool isExactMatch;
+  final bool isFromFirestore;
+  final bool isVerifiedRegistry;
   final String evidenceSource;
 
   const SameSaltCandidate({
     required this.medicine,
     required this.isExactBioequivalent,
+    bool? isExactMatch,
+    this.isFromFirestore = false,
+    this.isVerifiedRegistry = false,
     required this.evidenceSource,
-  });
+  }) : isExactMatch = isExactMatch ?? isExactBioequivalent;
 }
 
 class SameSaltResult {
   final String searchedQuery;
   final String activeSalt;
   final MedicineModel? sourceMedicine;
+  final bool isSourceFromFirestore;
   final List<SameSaltCandidate> exactMatches;
   final List<SameSaltCandidate> otherFormulations;
+  final bool hasNetworkOrFirestoreError;
+  final String? errorMessage;
 
   const SameSaltResult({
     required this.searchedQuery,
     required this.activeSalt,
     this.sourceMedicine,
+    this.isSourceFromFirestore = false,
     this.exactMatches = const [],
     this.otherFormulations = const [],
+    this.hasNetworkOrFirestoreError = false,
+    this.errorMessage,
   });
 
   bool get isEmpty => exactMatches.isEmpty && otherFormulations.isEmpty;
@@ -49,7 +62,25 @@ class SameSaltResult {
 
 class MedicineLookupRepository {
   final FirebaseFirestore? _customFirestore;
-  MedicineLookupRepository([this._customFirestore]);
+  final List<MedicineModel>? _customInitialMedicines;
+  final bool _simulateFirestoreError;
+  final Set<String> _firestoreMedicineIds = <String>{};
+
+  bool _lastFetchHadError = false;
+  String? _lastFetchErrorMessage;
+
+  MedicineLookupRepository([
+    this._customFirestore,
+    this._customInitialMedicines,
+    this._simulateFirestoreError = false,
+  ]);
+
+  bool get lastFetchHadError => _lastFetchHadError;
+  String? get lastFetchErrorMessage => _lastFetchErrorMessage;
+
+  /// True when [medicineId] originates from an approved Firestore document.
+  bool isFirestoreMedicine(String medicineId) =>
+      _firestoreMedicineIds.contains(medicineId);
 
   FirebaseFirestore? get _firestore {
     if (_customFirestore != null) return _customFirestore;
@@ -74,12 +105,12 @@ class MedicineLookupRepository {
       manufacturerId: 'mfg_gsk',
       companyName: 'GlaxoSmithKline (GSK) Pakistan',
       brandName: 'Panadol',
-      medicineName: 'Panadol 500mg',
+      medicineName: 'Panadol 500mg Tablets',
       genericName: 'Paracetamol',
       strength: '500mg',
       dosageForm: 'Tablet',
       registrationInfo: 'Reg # 001234',
-      referencePrice: 35.0,
+      referencePrice: 3.50,
       description:
           'Analgesic and antipyretic for mild to moderate pain and fever.',
       status: 'approved',
@@ -91,12 +122,12 @@ class MedicineLookupRepository {
       manufacturerId: 'mfg_gsk',
       companyName: 'GlaxoSmithKline (GSK) Pakistan',
       brandName: 'Calpol',
-      medicineName: 'Calpol 500mg',
+      medicineName: 'Calpol 500mg Tablets',
       genericName: 'Paracetamol',
       strength: '500mg',
       dosageForm: 'Tablet',
       registrationInfo: 'Reg # 001235',
-      referencePrice: 32.0,
+      referencePrice: 3.20,
       description:
           'Alternative paracetamol formulation for pain and pyrexia relief.',
       status: 'approved',
@@ -405,25 +436,78 @@ class MedicineLookupRepository {
 
   Future<List<MedicineModel>> _loadAllAvailableMedicines() async {
     final db = _firestore;
-    if (db != null) {
+    final List<MedicineModel> remoteApproved = [];
+    _lastFetchHadError = false;
+    _lastFetchErrorMessage = null;
+
+    if (_simulateFirestoreError) {
+      _lastFetchHadError = true;
+      _lastFetchErrorMessage = 'Simulated Firestore connection error';
+      if (kDebugMode) {
+        debugPrint(
+          '[MedScan Debug] Firestore catalog fetch error: SimulatedError',
+        );
+      }
+    } else if (_customInitialMedicines != null) {
+      for (final m in _customInitialMedicines) {
+        if (m.status == 'approved') {
+          remoteApproved.add(m);
+          _firestoreMedicineIds.add(m.medicineId);
+        }
+      }
+    } else if (db != null) {
       try {
         final snapshot = await db
             .collection('medicines')
+            .where('status', isEqualTo: 'approved')
             .get()
-            .timeout(const Duration(seconds: 3));
-        if (snapshot.docs.isNotEmpty) {
-          final remote = snapshot.docs
-              .map((doc) => MedicineModel.fromMap(doc.data(), doc.id))
-              .toList();
-          final merged = <String, MedicineModel>{
-            for (final m in _referenceMedicines) m.medicineId: m,
-            for (final m in remote) m.medicineId: m,
-          };
-          return merged.values.toList();
+            .timeout(const Duration(seconds: 8));
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final status = (data['status'] ?? '').toString().toLowerCase();
+          // Strictly require approved status; exclude pending, rejected, recalled, or suspended
+          if (status != 'approved') continue;
+
+          final med = MedicineModel.fromMap(data, doc.id);
+          remoteApproved.add(med);
+          _firestoreMedicineIds.add(med.medicineId);
         }
-      } catch (_) {}
+      } catch (e) {
+        _lastFetchHadError = true;
+        _lastFetchErrorMessage =
+            'Local Firestore catalog unreachable: ${e.runtimeType}';
+        if (kDebugMode) {
+          debugPrint(
+            '[MedScan Debug] Firestore catalog fetch error: ${e.runtimeType}',
+          );
+        }
+      }
     }
-    return _referenceMedicines;
+
+    final combined = <String, MedicineModel>{};
+    final seenSignatures = <String, String>{};
+
+    // 1. Add Firestore approved medicines first (they take precedence)
+    for (final m in remoteApproved) {
+      combined[m.medicineId] = m;
+      final sig = _productSignature(m);
+      if (sig.isNotEmpty) {
+        seenSignatures[sig] = m.medicineId;
+      }
+    }
+
+    // 2. Add reference medicines only if not already superseded by a Firestore record
+    for (final m in _referenceMedicines) {
+      if (combined.containsKey(m.medicineId)) continue;
+      final sig = _productSignature(m);
+      if (sig.isNotEmpty && seenSignatures.containsKey(sig)) {
+        continue;
+      }
+      combined[m.medicineId] = m;
+    }
+
+    return combined.values.toList();
   }
 
   RankedMedicineMatch _scoreMedicineAgainstQuery(
@@ -567,41 +651,25 @@ class MedicineLookupRepository {
 
   Future<List<MedicineModel>> searchMedicines(String query) async {
     final cleanQuery = query.trim().toLowerCase();
-    if (cleanQuery.isEmpty) return _referenceMedicines;
+    if (cleanQuery.isEmpty) return _loadAllAvailableMedicines();
 
     // Never match URLs or domain names as medicines
     if (_urlOrDomainRegex.hasMatch(cleanQuery)) {
       return [];
     }
 
-    // 1. Check ranked brand/fuzzy/generic matches first
-    final ranked = await rankMedicineCandidates(query);
-    if (ranked.isNotEmpty) {
-      return ranked.map((r) => r.medicine).toList();
-    }
-
-    // 2. Check Firestore batches or general substring fallback
+    // 1. Direct Vault / Batch Identifier / Barcode Lookup FIRST
+    // Serialized QR codes (e.g. 'AZO-2026-QR', 'BRU-2026-QR') or batch identifiers (e.g. 'B-PAN-2026')
+    // are exact serialized codes in pharmaceutical serialization.
     final db = _firestore;
     if (db != null) {
       try {
-        final snapshot = await db
-            .collection('medicines')
-            .get()
-            .timeout(const Duration(seconds: 3));
-
-        final allMeds = snapshot.docs
-            .map((doc) => MedicineModel.fromMap(doc.data(), doc.id))
-            .toList();
-
-        final matches = allMeds
-            .where((m) => _matchesMedicine(m, cleanQuery))
-            .toList();
-        if (matches.isNotEmpty) return matches;
+        final allMeds = await _loadAllAvailableMedicines();
 
         final batchSnap = await db
             .collection('batches')
             .get()
-            .timeout(const Duration(seconds: 3));
+            .timeout(const Duration(seconds: 8));
 
         for (final doc in batchSnap.docs) {
           final b = BatchModel.fromMap(doc.data(), doc.id);
@@ -620,14 +688,22 @@ class MedicineLookupRepository {
             if (matchedMed.isNotEmpty) return matchedMed;
           }
         }
-      } catch (_) {}
+
+        // Direct medicine ID or exact brand match
+        final exactMed = allMeds
+            .where((m) =>
+                m.medicineId.toLowerCase() == cleanQuery ||
+                m.brandName.toLowerCase() == cleanQuery ||
+                m.registrationInfo.toLowerCase() == cleanQuery)
+            .toList();
+        if (exactMed.isNotEmpty) return exactMed;
+      } catch (e) {
+        _lastFetchHadError = true;
+        _lastFetchErrorMessage = 'Local Firestore catalog unreachable: $e';
+      }
     }
 
-    final refMatches = _referenceMedicines
-        .where((m) => _matchesMedicine(m, cleanQuery))
-        .toList();
-    if (refMatches.isNotEmpty) return refMatches;
-
+    // Check reference batches for exact code
     for (final b in _referenceBatches) {
       final hasCode =
           b.batchNumber.toLowerCase() == cleanQuery ||
@@ -636,6 +712,7 @@ class MedicineLookupRepository {
                 id.toLowerCase() == cleanQuery ||
                 id.toLowerCase().contains(cleanQuery),
           );
+
       if (hasCode) {
         final matched = _referenceMedicines
             .where((m) => m.medicineId == b.medicineId)
@@ -644,11 +721,140 @@ class MedicineLookupRepository {
       }
     }
 
+    // 2. Check ranked brand/fuzzy/generic matches next
+    final ranked = await rankMedicineCandidates(query);
+    if (ranked.isNotEmpty) {
+      return ranked.map((r) => r.medicine).toList();
+    }
+
+    // 3. Fallback: general substring match across loaded medicines
+    final allAvailable = await _loadAllAvailableMedicines();
+    final matches = allAvailable
+        .where((m) => _matchesMedicine(m, cleanQuery))
+        .toList();
+    if (matches.isNotEmpty) return matches;
+
     return [];
+  }
+
+  Future<MedicineModel?> getMedicineById(String medicineId) async {
+    final cleanId = medicineId.trim().toLowerCase();
+    if (cleanId.isEmpty) return null;
+    final allAvailable = await _loadAllAvailableMedicines();
+    for (final m in allAvailable) {
+      if (m.medicineId.toLowerCase() == cleanId) {
+        return m;
+      }
+    }
+    return null;
   }
 
   static String _cleanNorm(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  static String _normalizeDosageForm(String f) {
+    final s = f.toLowerCase().trim();
+    if (s.contains('dispersible')) return 'dispersible_tablet';
+    if (s.contains('effervescent')) return 'effervescent_tablet';
+    if (s.contains('chewable')) return 'chewable_tablet';
+    if (s.contains('enteric')) return 'enteric_tablet';
+    if (s.contains('extended') ||
+        s.contains('sustained') ||
+        s.contains('modified') ||
+        s.contains('retard') ||
+        s.contains('xr') ||
+        s.contains('sr')) {
+      return 'extended_tablet';
+    }
+    if (s.contains('tablet') || s.contains('tab') || s.contains('caplet')) {
+      return 'tablet';
+    }
+    if (s.contains('capsule') || s.contains('cap')) {
+      return 'capsule';
+    }
+    if (s.contains('syrup') ||
+        s.contains('suspension') ||
+        s.contains('liquid') ||
+        s.contains('solution')) {
+      return 'liquid';
+    }
+    if (s.contains('injection') ||
+        s.contains('infusion') ||
+        s.contains('vial') ||
+        s.contains('ampoule')) {
+      return 'injectable';
+    }
+    return _cleanNorm(s);
+  }
+
+  static String _productSignature(MedicineModel m) {
+    final brand = _cleanNorm(m.brandName);
+    final strength = _cleanNorm(m.strength);
+    final form = _cleanNorm(m.dosageForm);
+    if (brand.isEmpty) return '';
+    return '$brand|$strength|$form';
+  }
+
+  static String _normalizeGenericSalt(String s) {
+    return s
+        .toLowerCase()
+        // Strip pharmacopeial standards
+        .replaceAll(
+          RegExp(
+            r'\b(?:b\.?p\.?|u\.?s\.?p\.?|ph\.?\s*eur\.?|i\.?p\.?)\b',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        // Strip common chemical salt counter-ions and hydrates that do not alter the active therapeutic moiety
+        .replaceAll(
+          RegExp(
+            r'\b(?:sodium|potassium|hcl|hydrochloride|trihydrate|hydrate|monohydrate|dihydrochloride|succinate|maleate|tartrate|mesylate|phosphate|fumarate|besylate|citrate|sulfate|sulphate|acetate)\b',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceAll(RegExp(r'[^a-z0-9\s+]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static List<String> _extractSaltComponents(String s) {
+    final norm = _normalizeGenericSalt(s);
+    return norm
+        .split(RegExp(r'[\+\/\&]|\band\b|\bwith\b'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  static bool _saltsMatch(String saltA, String saltB) {
+    final normA = _normalizeGenericSalt(saltA);
+    final normB = _normalizeGenericSalt(saltB);
+    if (normA.isEmpty || normB.isEmpty) return false;
+    if (normA == normB) return true;
+    if (normA.contains(normB) || normB.contains(normA)) return true;
+
+    final partsA = _extractSaltComponents(saltA);
+    final partsB = _extractSaltComponents(saltB);
+
+    if (partsA.isEmpty || partsB.isEmpty) return false;
+
+    if (partsA.length == 1 && partsB.length == 1) {
+      final a = partsA.first;
+      final b = partsB.first;
+      return a == b ||
+          (a.length >= 5 && b.length >= 5 && (a.startsWith(b) || b.startsWith(a)));
+    }
+
+    if (partsA.length == partsB.length) {
+      return partsA.every((pa) => partsB.any((pb) =>
+          pa == pb ||
+          (pa.length >= 5 && pb.length >= 5 && (pa.startsWith(pb) || pb.startsWith(pa)))));
+    }
+
+    return false;
+  }
 
   Future<SameSaltResult> findSameSaltAlternatives(String query) async {
     final clean = query.trim().toLowerCase();
@@ -656,58 +862,75 @@ class MedicineLookupRepository {
       return const SameSaltResult(searchedQuery: '', activeSalt: '');
     }
 
-    final all = await searchMedicines('');
+    final all = await _loadAllAvailableMedicines();
 
-    // 1. Check if the query matches a specific brand name or product name
+    // 1. Identify source medicine if query matches a known brand or medicine name
     MedicineModel? sourceMed;
     for (final m in all) {
       if (m.brandName.toLowerCase() == clean ||
           m.medicineName.toLowerCase() == clean ||
-          m.medicineName.toLowerCase().startsWith(clean)) {
+          m.medicineName.toLowerCase().startsWith(clean) ||
+          m.brandName.toLowerCase().startsWith(clean)) {
         sourceMed = m;
         break;
       }
     }
 
+    if (sourceMed == null && clean.length >= 4) {
+      for (final m in all) {
+        if (similarity(clean, m.brandName) >= 0.85) {
+          sourceMed = m;
+          break;
+        }
+      }
+    }
+
     final targetSalt = sourceMed != null ? sourceMed.genericName : query.trim();
-    final cleanSalt = targetSalt.toLowerCase();
 
     // 2. Find medicines that share the active generic ingredient
     final matchingMeds = all.where((m) {
-      final gen = m.genericName.toLowerCase();
-      return gen.contains(cleanSalt) || cleanSalt.contains(gen);
+      if (sourceMed != null) {
+        // Exclude the source medicine itself so it doesn't appear as an alternative to itself
+        if (m.medicineId == sourceMed.medicineId) return false;
+        final sourceSig = _productSignature(sourceMed);
+        final candidateSig = _productSignature(m);
+        if (sourceSig.isNotEmpty && sourceSig == candidateSig) {
+          return false;
+        }
+      }
+      return _saltsMatch(m.genericName, targetSalt);
     }).toList();
 
     final exactMatches = <SameSaltCandidate>[];
     final otherFormulations = <SameSaltCandidate>[];
 
     for (final m in matchingMeds) {
-      final evidence = m.registrationInfo.isNotEmpty
-          ? ' • '
-          : 'DRAP Registration Spec • ';
+      final isFirestore = _firestoreMedicineIds.contains(m.medicineId);
+      final isVerified = isFirestore && m.isVerifiedRegistry;
+      final evidence = isVerified
+          ? 'Approved Product Record • ${m.registrationInfo.isNotEmpty ? m.registrationInfo : "Verified Reg"}'
+          : 'Reference Formulary Benchmark • ${m.registrationInfo.isNotEmpty ? m.registrationInfo : "Standard Spec"}';
 
       final bool isExact;
       if (sourceMed != null) {
         final sameStrength =
             _cleanNorm(m.strength) == _cleanNorm(sourceMed.strength);
         final sameForm =
-            _cleanNorm(m.dosageForm) == _cleanNorm(sourceMed.dosageForm);
+            _normalizeDosageForm(m.dosageForm) ==
+            _normalizeDosageForm(sourceMed.dosageForm);
         isExact = sameStrength && sameForm;
       } else {
-        // If query was just a salt, treat standard 500mg tablets or majority matches as exact
         isExact = true;
       }
 
       final candidate = SameSaltCandidate(
         medicine: m,
         isExactBioequivalent: isExact,
+        isExactMatch: isExact,
+        isFromFirestore: isFirestore,
+        isVerifiedRegistry: isVerified,
         evidenceSource: evidence,
       );
-
-      if (sourceMed != null && m.medicineId == sourceMed.medicineId) {
-        // Keep source medicine visible but distinct or at front of exact
-        continue;
-      }
 
       if (isExact) {
         exactMatches.add(candidate);
@@ -716,12 +939,18 @@ class MedicineLookupRepository {
       }
     }
 
+    final isSourceFirestore = sourceMed != null &&
+        _firestoreMedicineIds.contains(sourceMed.medicineId);
+
     return SameSaltResult(
       searchedQuery: query,
       activeSalt: targetSalt,
       sourceMedicine: sourceMed,
+      isSourceFromFirestore: isSourceFirestore,
       exactMatches: exactMatches,
       otherFormulations: otherFormulations,
+      hasNetworkOrFirestoreError: _lastFetchHadError,
+      errorMessage: _lastFetchErrorMessage,
     );
   }
 
@@ -771,9 +1000,8 @@ class MedicineLookupRepository {
       try {
         final snapshot = await db
             .collection('batches')
-            .where('status', isEqualTo: 'active')
             .get()
-            .timeout(const Duration(seconds: 3));
+            .timeout(const Duration(seconds: 8));
 
         final firestoreBatches = snapshot.docs
             .map((doc) => BatchModel.fromMap(doc.data(), doc.id))
@@ -791,7 +1019,10 @@ class MedicineLookupRepository {
         }).toList();
 
         if (matching.isNotEmpty) return matching;
-      } catch (_) {}
+      } catch (e) {
+        _lastFetchHadError = true;
+        _lastFetchErrorMessage = 'Local Firestore batches unreachable: $e';
+      }
     }
 
     return _referenceBatches.where((b) {

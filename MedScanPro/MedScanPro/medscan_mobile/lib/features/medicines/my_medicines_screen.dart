@@ -1,6 +1,7 @@
 import '../../providers/safety_providers.dart';
 import '../../services/notification_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
@@ -9,6 +10,7 @@ import '../../models/user_medication_model.dart';
 import '../../models/reminder_model.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/app_settings_providers.dart';
+import '../../core/localization/app_strings.dart';
 
 /// Clean, production-ready Medicine Tracker screen featuring registered medications,
 /// mini Graphify adherence metrics, and elegant empty states.
@@ -19,19 +21,18 @@ class MyMedicinesScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     UserMedicationModel med,
+    AppStrings strings,
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Delete ?'),
-        content: const Text(
-          'Are you sure you want to remove this medication from your active list? Any scheduled dose reminders for this medicine will be automatically cancelled. Your past dose history will be preserved.',
-        ),
+        title: Text(strings.deleteMedicationTitle(med.name)),
+        content: Text(strings.deleteMedicationConfirm),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(strings.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -39,7 +40,7 @@ class MyMedicinesScreen extends ConsumerWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(strings.delete),
           ),
         ],
       ),
@@ -60,7 +61,7 @@ class MyMedicinesScreen extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(' removed and scheduled reminders cancelled.'),
+              content: Text(strings.medicationDeletedSuccess(med.name)),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -69,7 +70,7 @@ class MyMedicinesScreen extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not delete medication: '),
+              content: Text('${strings.error}: ${strings.formatUserError(e)}'),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -115,10 +116,17 @@ class MyMedicinesScreen extends ConsumerWidget {
       meds,
       profile?.allergiesList ?? [],
     );
-    final interactions = [
+    final allScreeningItems = [
       ...allergyWarnings,
       ...clinical.checkInteractions(meds),
     ];
+
+    // Separate clinically actionable alerts (allergies, severe interactions, duplicate ingredients, timing advisories)
+    // from generic coverage/disclaimer notices so generic notices do not push active medicines off-screen.
+    final clinicalAlerts =
+        allScreeningItems.where((w) => !w.startsWith('Notice:')).toList();
+    final genericNotices =
+        allScreeningItems.where((w) => w.startsWith('Notice:')).toList();
 
     return Center(
       child: ConstrainedBox(
@@ -129,9 +137,9 @@ class MyMedicinesScreen extends ConsumerWidget {
             // NOTE: A hardcoded 94% adherence / 7-day streak widget was removed here.
             // No dose-log data source exists yet, so no adherence statistic is shown.
 
-            // ── 2. Clinical Drug Interaction Banner ─────────────────────────
-            if (interactions.isNotEmpty)
-              ...interactions.map(
+            // ── 2. Clinical Drug Interaction Banner (Actionable Alerts Only) ──
+            if (clinicalAlerts.isNotEmpty)
+              ...clinicalAlerts.map(
                 (i) => Container(
                   margin: const EdgeInsets.only(bottom: 16),
                   padding: const EdgeInsets.all(14),
@@ -175,46 +183,53 @@ class MyMedicinesScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      strings.myMedicines,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
-                        color: textPrimary,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${meds.length}',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          strings.myMedicines,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            color: textPrimary,
+                            letterSpacing: -0.3,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${meds.length}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => context.push('/medicines/add'),
                   icon: const Icon(Icons.add_rounded, size: 16),
                   label: Text(strings.addMedicine),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     textStyle: const TextStyle(
                       fontWeight: FontWeight.w700,
@@ -265,7 +280,7 @@ class MyMedicinesScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Register your prescribed drugs to set automated dose reminders, inspect recalls, and track daily adherence.',
+                      strings.registerMedicinePrompt,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: textMuted,
@@ -350,30 +365,33 @@ class MyMedicinesScreen extends ConsumerWidget {
                                               color: textPrimary,
                                               letterSpacing: -0.2,
                                             ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primary.withValues(
-                                              alpha: 0.08,
+                                        if (m.form.isNotEmpty) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
                                             ),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primary
+                                                  .withValues(alpha: 0.08),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              m.form,
+                                              style: const TextStyle(
+                                                color: AppColors.primary,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
                                           ),
-                                          child: Text(
-                                            m.form,
-                                            style: const TextStyle(
-                                              color: AppColors.primary,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 3),
@@ -383,6 +401,8 @@ class MyMedicinesScreen extends ConsumerWidget {
                                         color: textMuted,
                                         fontSize: 13,
                                       ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                     if (m.mealInstruction.isNotEmpty) ...[
                                       const SizedBox(height: 4),
@@ -394,12 +414,16 @@ class MyMedicinesScreen extends ConsumerWidget {
                                             color: AppColors.primary,
                                           ),
                                           const SizedBox(width: 4),
-                                          Text(
-                                            m.mealInstruction,
-                                            style: const TextStyle(
-                                              color: AppColors.primary,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
+                                          Expanded(
+                                            child: Text(
+                                              m.mealInstruction,
+                                              style: const TextStyle(
+                                                color: AppColors.primary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ],
@@ -408,10 +432,16 @@ class MyMedicinesScreen extends ConsumerWidget {
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 4),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 36,
+                                    ),
                                     icon: Icon(
                                       hasReminders
                                           ? Icons.alarm_on_rounded
@@ -426,16 +456,22 @@ class MyMedicinesScreen extends ConsumerWidget {
                                         _showReminderSheet(context, ref, m),
                                   ),
                                   IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 36,
+                                    ),
                                     icon: const Icon(
                                       Icons.delete_outline_rounded,
                                       color: Colors.redAccent,
                                       size: 22,
                                     ),
-                                    tooltip: 'Delete Medication',
+                                    tooltip: strings.delete,
                                     onPressed: () => _confirmDeleteMedication(
                                       context,
                                       ref,
                                       m,
+                                      strings,
                                     ),
                                   ),
                                 ],
@@ -509,6 +545,106 @@ class MyMedicinesScreen extends ConsumerWidget {
                   ),
                 );
               }),
+
+            // ── 4. Medicine Safety & Screening Scope Section ───────────────
+            if (genericNotices.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(top: 10, bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.shield_outlined,
+                          color: AppColors.primary,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Medicine Safety & Screening Scope',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...genericNotices.map(
+                      (notice) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '• ',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: textMuted,
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                notice,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: textMuted,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () => context.push('/interaction-checker'),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Flexible(
+                              child: Text(
+                                'Open Drug Interaction Checker',
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              color: AppColors.primary,
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             const SizedBox(height: 24),
           ],
         ),
@@ -599,6 +735,16 @@ class _MedicationReminderSheetState
         final user = ref.read(authStateProvider).value;
         if (user != null) {
           final notif = ref.read(notificationServiceProvider);
+          // Cancel previous reminder slots for this medicine
+          for (final oldSlot in widget.med.reminderTimes) {
+            final oldId = NotificationService.deterministicReminderId(
+              userId: user.uid,
+              medicineName: widget.med.name,
+              timeSlot: oldSlot,
+            );
+            await notif.cancelReminder(oldId);
+          }
+
           for (int i = 0; i < _reminders.length; i++) {
             final tod = _parseTimeOfDay(_reminders[i]);
             final now = DateTime.now();
@@ -623,19 +769,26 @@ class _MedicationReminderSheetState
                 .read(medicationRepositoryProvider)
                 .addReminder(reminder)
                 .ignore();
-            notif.scheduleReminder(
-              DateTime.now().millisecondsSinceEpoch ~/ 1000 + i,
+            final notifId = NotificationService.deterministicReminderId(
+              userId: user.uid,
+              medicineName: widget.med.name,
+              timeSlot: _reminders[i],
+            );
+            await notif.scheduleReminder(
+              notifId,
               'Medication Reminder: ${widget.med.name}',
               'Time to take ${widget.med.dosage} (${widget.med.mealInstruction})',
               next,
+              matchDateTimeComponents: DateTimeComponents.time,
             );
           }
         }
       }
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Dose reminders and alarms updated successfully!'),
+          SnackBar(
+            content: Text(strings.doseRemindersUpdatedSuccess),
             backgroundColor: AppColors.primary,
             behavior: SnackBarBehavior.floating,
           ),
@@ -643,9 +796,10 @@ class _MedicationReminderSheetState
       }
     } catch (e) {
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update: $e'),
+            content: Text(strings.failedToUpdate(e)),
             backgroundColor: AppColors.error,
           ),
         );
@@ -722,10 +876,14 @@ class _MedicationReminderSheetState
                         fontSize: 18,
                         color: textPrimary,
                       ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                     Text(
                       '${strings.alarmsAndReminders} • ${widget.med.dosage}',
                       style: TextStyle(fontSize: 13, color: textMuted),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                   ],
                 ),
@@ -838,33 +996,52 @@ class _MedicationReminderSheetState
                       size: 20,
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      time,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
+                    Expanded(
+                      child: Text(
+                        time,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
                       ),
                     ),
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        color: AppColors.primary,
-                        size: 20,
-                      ),
-                      onPressed: () => _pickAndAddTime(time),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: AppColors.error,
-                        size: 20,
-                      ),
-                      onPressed: () {
-                        setState(() => _reminders.remove(time));
-                        _saveChanges();
-                      },
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          onPressed: () => _pickAndAddTime(time),
+                        ),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: AppColors.error,
+                            size: 20,
+                          ),
+                          onPressed: () {
+                            setState(() => _reminders.remove(time));
+                            _saveChanges();
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),

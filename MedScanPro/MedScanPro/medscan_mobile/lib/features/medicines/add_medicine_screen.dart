@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../../services/notification_service.dart';
 import '../../providers/medication_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../models/user_medication_model.dart';
 import '../../models/reminder_model.dart';
+import '../../core/localization/app_strings.dart';
+import '../../providers/app_settings_providers.dart';
 
 class AddMedicineScreen extends ConsumerStatefulWidget {
   const AddMedicineScreen({super.key});
@@ -160,9 +164,10 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
   }
 
   void _nextStep() {
+    final strings = ref.read(appStringsProvider);
     if (_currentStep == 1 && _nameCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter medicine name.')),
+        SnackBar(content: Text(strings.pleaseEnterMedicineName)),
       );
       return;
     }
@@ -293,12 +298,13 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
   }
 
   void _togglePresetTime(String time) {
+    final strings = ref.read(appStringsProvider);
     setState(() {
       if (_reminderTimes.contains(time)) {
         _reminderTimes.remove(time);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Removed $time preset'),
+            content: Text(strings.removedTimePreset(time)),
             duration: const Duration(seconds: 1),
             behavior: SnackBarBehavior.floating,
           ),
@@ -308,7 +314,7 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
         _reminderTimes.sort(_compareTimeStrings);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Added $time to reminders'),
+            content: Text(strings.addedTimeToReminders(time)),
             backgroundColor: primaryTeal,
             duration: const Duration(seconds: 1),
             behavior: SnackBarBehavior.floating,
@@ -388,7 +394,7 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
               ),
             ),
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK, Got it'),
+            child: Text(ref.read(appStringsProvider).okGotIt),
           ),
         ],
       ),
@@ -396,10 +402,11 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
   }
 
   Future<void> _saveMedication() async {
+    final strings = ref.read(appStringsProvider);
     final user = ref.read(authStateProvider).value;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in to save medications.')),
+        SnackBar(content: Text(strings.pleaseSignInToSaveMeds)),
       );
       return;
     }
@@ -445,19 +452,26 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
         );
         ref.read(medicationRepositoryProvider).addReminder(reminder).ignore();
 
-        // Local alert trigger schedule
-        notificationService.scheduleReminder(
-          DateTime.now().millisecondsSinceEpoch ~/ 1000 + i,
+        // Local alert trigger schedule with deterministic ID & daily repeat
+        final notifId = NotificationService.deterministicReminderId(
+          userId: user.uid,
+          medicineName: med.name,
+          timeSlot: rTime,
+        );
+        await notificationService.scheduleReminder(
+          notifId,
           'Medication Reminder: ${med.name}',
           'Time to take ${med.dosage} (${med.mealInstruction})',
           nextSchedule,
+          matchDateTimeComponents: DateTimeComponents.time,
         );
       }
 
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Medication & dosage reminders saved successfully!'),
+          SnackBar(
+            content: Text(strings.medicationRemindersSavedSuccess),
             backgroundColor: primaryTeal,
             behavior: SnackBarBehavior.floating,
           ),
@@ -466,9 +480,10 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error saving: $e'),
+            content: Text(strings.failedToUpdate(e)),
             backgroundColor: Colors.red,
           ),
         );
@@ -480,12 +495,13 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     return Scaffold(
       backgroundColor: bgGrey,
       body: SafeArea(
         child: Column(
           children: [
-            _buildAppBar(),
+            _buildAppBar(strings),
             _buildProgressBar(),
             Expanded(
               child: SingleChildScrollView(
@@ -503,12 +519,12 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
     );
   }
 
-  Widget _buildAppBar() {
-    String title = 'Basic Information';
-    if (_currentStep == 2) title = 'Dosage & Intake';
-    if (_currentStep == 3) title = 'Inventory & Stock';
-    if (_currentStep == 4) title = 'Schedule & Reminders';
-    if (_currentStep == 5) title = 'Review & Confirm';
+  Widget _buildAppBar(AppStrings strings) {
+    String title = strings.isUrdu ? 'بنیادی معلومات' : 'Basic Information';
+    if (_currentStep == 2) title = strings.isUrdu ? 'خوراک اور استعمال' : 'Dosage & Intake';
+    if (_currentStep == 3) title = strings.isUrdu ? 'اسٹاک اور انوینٹری' : 'Inventory & Stock';
+    if (_currentStep == 4) title = strings.isUrdu ? 'اوقات اور یاد دہانیاں' : 'Schedule & Reminders';
+    if (_currentStep == 5) title = strings.isUrdu ? 'جائزہ اور تصدیق' : 'Review & Confirm';
 
     return Padding(
       padding: const EdgeInsets.only(top: 8, left: 16, right: 16, bottom: 4),
@@ -946,6 +962,7 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
 
   // STEP 4: Schedule & Reminders (Matches Screenshot 3 & 4)
   Widget _buildStep4ScheduleAndReminders() {
+    final strings = ref.watch(appStringsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1084,7 +1101,7 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Edit Time',
+                    tooltip: strings.isUrdu ? 'وقت تبدیل کریں' : 'Edit Time',
                     icon: const Icon(
                       Icons.edit_outlined,
                       color: primaryTeal,
@@ -1093,7 +1110,7 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
                     onPressed: () => _pickReminderTime(time),
                   ),
                   IconButton(
-                    tooltip: 'Delete Reminder',
+                    tooltip: strings.tooltipRemove,
                     icon: const Icon(
                       Icons.delete_outline,
                       color: Colors.redAccent,
@@ -1103,9 +1120,9 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
                       setState(() => _reminderTimes.remove(time));
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Removed reminder for $time'),
+                          content: Text(strings.removedTimePreset(time)),
                           action: SnackBarAction(
-                            label: 'Undo',
+                            label: strings.isUrdu ? 'واپس لائیں' : 'Undo',
                             textColor: Colors.amber,
                             onPressed: () {
                               setState(() {

@@ -32,19 +32,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   void _submit() async {
+    final strings = ref.read(appStringsProvider);
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text.trim();
 
     if (email.isEmpty || pass.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all required fields.')),
+        SnackBar(content: Text(strings.pleaseFillAllFields)),
       );
       return;
     }
 
     if (!_isLogin && _nameCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your full name.')),
+        SnackBar(content: Text(strings.pleaseEnterFullName)),
       );
       return;
     }
@@ -76,7 +77,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Authentication error: ${e.toString()}'),
+            content: Text(strings.authErrorPrefix(e)),
             backgroundColor: Colors.red.shade700,
             behavior: SnackBarBehavior.floating,
           ),
@@ -88,6 +89,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   void _demoLogin() async {
+    final strings = ref.read(appStringsProvider);
     setState(() => _isLoading = true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -101,7 +103,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Demo access error: $e'),
+            content: Text(strings.demoAccessErrorPrefix(e)),
             backgroundColor: Colors.red.shade700,
             behavior: SnackBarBehavior.floating,
           ),
@@ -113,24 +115,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   void _forgotPassword() {
+    final strings = ref.read(appStringsProvider);
     final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset Password'),
+        title: Text(strings.resetPassword),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Enter your registered email address to receive password reset instructions.',
-            ),
+            Text(strings.resetPasswordPrompt),
             const SizedBox(height: 16),
             TextField(
               controller: resetEmailCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                prefixIcon: Icon(Icons.email_outlined),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.email,
+                prefixIcon: const Icon(Icons.email_outlined),
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -138,7 +139,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(strings.cancel),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -149,10 +150,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   await ref.read(authRepositoryProvider).resetPassword(em);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Password reset email sent. Check your inbox.',
-                        ),
+                      SnackBar(
+                        content: Text(strings.resetEmailSent),
                       ),
                     );
                   }
@@ -160,12 +159,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   if (mounted) {
                     ScaffoldMessenger.of(
                       context,
-                    ).showSnackBar(SnackBar(content: Text('Error: $e')));
+                    ).showSnackBar(SnackBar(content: Text('${strings.error}: ${strings.formatUserError(e)}')));
                   }
                 }
               }
             },
-            child: const Text('Send Reset Link'),
+            child: Text(strings.sendResetLink),
           ),
         ],
       ),

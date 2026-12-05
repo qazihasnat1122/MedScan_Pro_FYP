@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/theme.dart';
 import '../../providers/scan_providers.dart';
+import '../../providers/app_settings_providers.dart';
 
 /// Step configuration for the streamlined 3-step OCR camera capture workflow.
 class _ScanStepInfo {
@@ -104,9 +105,10 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final strings = ref.read(appStringsProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to access camera: $e'),
+            content: Text(strings.failedAccessCamera(e)),
             backgroundColor: AppColors.error,
           ),
         );
@@ -200,7 +202,7 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
                       color: textPrimary,
                     ),
                   ),
-                  subtitle: const Text('Choose existing packaging image'),
+                  subtitle: Text(ref.read(appStringsProvider).chooseExistingPackagingImage),
                   onTap: () {
                     Navigator.pop(ctx);
                     _captureOrPickImage(ImageSource.gallery);
@@ -215,10 +217,11 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
   }
 
   void _nextStep() {
+    final strings = ref.read(appStringsProvider);
     if (_currentStep == 0 && _frontPath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please capture front packaging photo first.'),
+        SnackBar(
+          content: Text(strings.captureFrontPhotoFirst),
           backgroundColor: AppColors.warning,
           behavior: SnackBarBehavior.floating,
         ),
@@ -227,8 +230,8 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
     }
     if (_currentStep == 1 && _backPath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please capture back packaging with batch and expiry.'),
+        SnackBar(
+          content: Text(strings.captureBackPhotoFirst),
           backgroundColor: AppColors.warning,
           behavior: SnackBarBehavior.floating,
         ),
@@ -286,6 +289,7 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = Theme.of(context).cardColor;
     final borderColor = isDark
@@ -304,7 +308,7 @@ class _CaptureImagesScreenState extends ConsumerState<CaptureImagesScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Capture Medicine Packaging'),
+        title: Text(strings.capturePackagingTitle),
         elevation: 0,
         actions: [
           TextButton(
